@@ -1,7 +1,7 @@
 /* Service worker : le jeu fonctionne HORS-LIGNE.
    Une fois ouvert une premiere fois, il marche sans internet. */
 
-const CACHE = 'coupe-du-monde-v1';
+const CACHE = 'coupe-du-monde-v2';
 
 const FICHIERS = [
   './',

@@ -137,6 +137,7 @@
     overflow:hidden;
   }
   canvas#terrain{
+    touch-action:none;
     position:absolute;
     top:0;
     left:8px;
@@ -198,29 +199,29 @@
 
   /* PETIT BANDEAU : pour les messages courants (AÏE, ARRÊT, PASSE...).
      Une simple ligne en haut du terrain : elle ne cache RIEN. */
+  /* BANDEAU DES MESSAGES : placé SOUS le tableau de score, HORS du terrain.
+     Il ne cache donc jamais le but ni le jeu. */
   #flash{
-    position:absolute;
-    top:6px;
-    left:50%;
-    transform:translateX(-50%) translateY(-14px);
-    padding:5px 14px;
-    background:rgba(14,27,42,.9);
-    border:2px solid rgba(255,255,255,.5);
+    flex:0 0 auto;
+    height:0;
+    overflow:hidden;
+    margin:0 8px;
+    background:rgba(14,27,42,.92);
+    border:0 solid rgba(255,255,255,.35);
     color:#fff;
     font-size:12px;
     letter-spacing:1px;
+    text-align:center;
     white-space:nowrap;
-    pointer-events:none;
+    line-height:26px;
     opacity:0;
-    z-index:6;
-    border-radius:2px;
+    transition:height .18s ease, opacity .18s ease, margin-bottom .18s ease;
   }
-  #flash.show{animation:flashIn 1.5s ease forwards;}
-  @keyframes flashIn{
-    0%  {opacity:0;transform:translateX(-50%) translateY(-14px);}
-    12% {opacity:1;transform:translateX(-50%) translateY(0);}
-    80% {opacity:1;transform:translateX(-50%) translateY(0);}
-    100%{opacity:0;transform:translateX(-50%) translateY(-8px);}
+  #flash.show{
+    height:26px;
+    opacity:1;
+    border-width:2px;
+    margin-bottom:4px;
   }
 
   /* ---------- MANETTES ---------- */
@@ -671,11 +672,13 @@
     </div>
   </div>
 
+  <!-- BANDEAU DES MESSAGES (hors du terrain : ne cache rien) -->
+  <div id="flash"></div>
+
   <!-- TERRAIN -->
   <div id="zone">
     <canvas id="terrain"></canvas>
     <div id="annonce"><span class="gros"></span><span class="petit"></span></div>
-    <div id="flash"></div>
 
     <!-- PANNEAU DES TIRS AU BUT (les 5 tirs de chaque équipe) -->
     <div id="panneauTAB">
@@ -690,7 +693,7 @@
     <div id="boutons">
       <button class="btn" id="btnChanger">CHANGER<span class="touche">TOUCHE C</span></button>
       <button class="btn" id="btnPrendre">PRENDRE<span class="touche">TOUCHE A</span></button>
-      <button class="btn" id="btnTirer"><div id="jauge"></div><span>TIRER<span class="touche">ESPACE</span></span></button>
+      <button class="btn" id="btnTirer"><span>TIR AU BUT<span class="touche">ESPACE</span></span></button>
     </div>
   </div>
 </div>
@@ -720,9 +723,12 @@
 
   <div class="regles">
     🕹️ <b>Bouge</b> ton joueur avec le joystick (fl&egrave;ches <span class="k">&larr; &uarr; &darr; &rarr;</span>).<br>
-    🔄 <b>CHANGER</b> : passe au co&eacute;quipier le plus proche du ballon <span class="k">C</span><br>
     ⚪ <b>PRENDRE</b> : approche-toi du ballon et appuie <span class="k">A</span><br>
-    🥅 <b>TIRER</b> : <b>garde le doigt appuy&eacute;</b> pour charger, l&acirc;che pour tirer <span class="k">ESPACE</span><br>
+    👉 <b>TIRER / FAIRE UNE PASSE</b> : quand tu as le ballon,
+       <b>pose ton doigt sur le terrain et tire vers l'arri&egrave;re</b>, comme un lance-pierre.
+       Une <b>fl&egrave;che</b> te montre o&ugrave; le ballon va partir et avec quelle force.
+       L&acirc;che pour frapper !<br>
+    🔄 <b>CHANGER</b> : passe au co&eacute;quipier le plus proche du ballon <span class="k">C</span><br>
     ⏱️ <b>5 minutes</b> de match. &Eacute;galit&eacute; &agrave; la fin &rarr; <b>tirs au but</b> !<br>
     🏆 <b>5 buts</b> et tu gagnes la Coupe du Monde !
   </div>
@@ -1050,10 +1056,130 @@ window.addEventListener('mouseup',   ()=>{ if(stickId!==null) stickFin(); });
 const btnPrendre = document.getElementById('btnPrendre');
 const btnTirer   = document.getElementById('btnTirer');
 const btnChanger = document.getElementById('btnChanger');
-const jauge      = document.getElementById('jauge');
 
-let charge = 0, chargeActive = false;
-const CHARGE_MAX = 30;
+/* =========================================================
+   VISÉE AU DOIGT (comme un lance-pierre)
+   On pose le doigt sur le terrain, on TIRE VERS L'ARRIÈRE,
+   une flèche transparente montre la direction et la force,
+   on lâche pour frapper.
+   ========================================================= */
+const vise = {
+  actif:false,
+  id:null,
+  x0:0, y0:0,       // où le doigt s'est posé (en unités de jeu)
+  x1:0, y1:0,       // où il est maintenant
+  dirX:0, dirY:-1,  // direction du tir
+  force:0,          // 0 -> 1
+  mode:'tir',       // 'tir' ou 'passe'
+};
+const TIRE_MAX = 26;   // longueur max du "lance-pierre", en unités de jeu
+
+// convertit un point de l'écran en unités de jeu
+function ecranVersJeu(clientX, clientY){
+  const r = cvs.getBoundingClientRect();
+  return {
+    x: (clientX - r.left) / r.width  * T.w,
+    y: (clientY - r.top)  / r.height * T.h,
+  };
+}
+
+function viseDebut(clientX, clientY, id){
+  if(!jeu.enCours || jeu.gele>0) return;
+  const moi = jad();
+  if(!moi || !moi.aLaBalle) return;      // il faut avoir le ballon
+  vise.actif = true;
+  vise.id = id;
+  const p = ecranVersJeu(clientX, clientY);
+  vise.x0 = p.x; vise.y0 = p.y;
+  vise.x1 = p.x; vise.y1 = p.y;
+  vise.force = 0;
+}
+
+function viseBouge(clientX, clientY, id){
+  if(!vise.actif || vise.id !== id) return;
+  const p = ecranVersJeu(clientX, clientY);
+  vise.x1 = p.x; vise.y1 = p.y;
+
+  // LANCE-PIERRE : on tire vers l'ARRIÈRE, le ballon part vers l'AVANT
+  let dx = vise.x0 - vise.x1;
+  let dy = vise.y0 - vise.y1;
+  const d = Math.hypot(dx,dy);
+  if(d < 1.5){ vise.force = 0; return; }
+  vise.dirX = dx/d;
+  vise.dirY = dy/d;
+  vise.force = Math.min(1, d / TIRE_MAX);
+}
+
+function viseFin(id){
+  if(!vise.actif || vise.id !== id) return;
+  vise.actif = false;
+  vise.id = null;
+  const moi = jad();
+  if(!moi || !moi.aLaBalle || vise.force < 0.08){
+    vise.force = 0;
+    return;
+  }
+  frapper(vise.dirX, vise.dirY, vise.force);
+  vise.force = 0;
+}
+
+/* Frappe le ballon dans une direction, avec une puissance 0..1.
+   Puissance faible = passe douce. Puissance forte = tir. */
+function frapper(dx, dy, p){
+  const moi = jad();
+  if(!moi || !moi.aLaBalle) return;
+  const n = Math.hypot(dx,dy) || 1;
+  dx /= n; dy /= n;
+
+  // puissance : de la petite passe (1.0) au gros tir (3.1)
+  const puissance = 1.0 + p * 2.1;
+
+  moi.aLaBalle = false;
+  moi.garde = 0;
+  balle.tenuPar = null;
+  balle.x = moi.x + dx * (R_JOUEUR + R_BALLE + .4);
+  balle.y = moi.y + dy * (R_JOUEUR + R_BALLE + .4);
+  balle.vx = dx * puissance;
+  balle.vy = dy * puissance;
+  balle.gelCol = 8;
+  moi.dirX = dx; moi.dirY = dy;
+
+  // si un coéquipier est dans l'axe et pas trop loin, il attend la passe
+  france.forEach((co,i)=>{
+    if(i === actif) return;
+    const vx = co.x - moi.x, vy = co.y - moi.y;
+    const dist = Math.hypot(vx,vy) || 1;
+    const align = (vx/dist)*dx + (vy/dist)*dy;   // 1 = pile dans l'axe
+    if(align > 0.85 && dist < 60) co.attendPasse = 70;
+  });
+
+  etincelles(balle.x, balle.y, p > .55 ? '#F2B705' : '#FFFFFF', p > .55 ? 12 : 6);
+}
+
+// --- Écoute du doigt / de la souris SUR LE TERRAIN ---
+cvs.addEventListener('touchstart', e=>{
+  const t = e.changedTouches[0];
+  viseDebut(t.clientX, t.clientY, t.identifier);
+  if(vise.actif) e.preventDefault();
+}, {passive:false});
+
+cvs.addEventListener('touchmove', e=>{
+  for(const t of e.changedTouches){
+    if(vise.id === t.identifier){ viseBouge(t.clientX, t.clientY, t.identifier); e.preventDefault(); }
+  }
+}, {passive:false});
+
+cvs.addEventListener('touchend', e=>{
+  for(const t of e.changedTouches){
+    if(vise.id === t.identifier){ viseFin(t.identifier); e.preventDefault(); }
+  }
+}, {passive:false});
+cvs.addEventListener('touchcancel', e=>{ vise.actif=false; vise.id=null; vise.force=0; });
+
+// souris (pour jouer sur ordinateur)
+cvs.addEventListener('mousedown', e=>{ e.preventDefault(); viseDebut(e.clientX, e.clientY, 'souris'); });
+window.addEventListener('mousemove', e=>{ if(vise.actif) viseBouge(e.clientX, e.clientY, 'souris'); });
+window.addEventListener('mouseup',   e=>{ if(vise.actif) viseFin('souris'); });
 
 /* --- CHANGER DE JOUEUR / FAIRE UNE PASSE ---
    - Sans le ballon : tu passes au coéquipier le plus proche du ballon.
@@ -1126,37 +1252,23 @@ function actionPrendre(){
     etincelles(balle.x, balle.y, '#FFFFFF', 8);
   }
 }
+/* Le bouton TIRER : tir rapide DROIT VERS LE BUT.
+   (La visée précise se fait au doigt sur le terrain.) */
 function debutCharge(){
   if(!jeu.enCours || jeu.gele>0) return;
-  if(!jad().aLaBalle && jeu.phase!=='tab') return;
-  chargeActive = true;
-  charge = 0;
+  const moi = jad();
+  if(!moi || !moi.aLaBalle) return;
   btnTirer.classList.add('down');
+  // direction : vers le but adverse, avec une puissance forte
+  const dx = 50 - moi.x;
+  const dy = 0 - moi.y;            // le but adverse est en haut (y=0)
+  frapper(dx, dy, 0.85);
+  setTimeout(()=>btnTirer.classList.remove('down'), 120);
 }
 function finCharge(){
   btnTirer.classList.remove('down');
-  if(!chargeActive) return;
-  chargeActive = false;
-  tirer(charge / CHARGE_MAX);
-  charge = 0;
-  jauge.style.height = '0%';
 }
-function tirer(p){
-  const j = jad();
-  if(!j.aLaBalle) return;
-  const puissance = 1.5 + p * 2.0;
-  let dx = j.dirX, dy = j.dirY;
-  if(Math.hypot(dx||0,dy||0) < .15){ dx = 0; dy = -1; }
-  const n = Math.hypot(dx,dy);
-  j.aLaBalle = false;
-  balle.tenuPar = null;
-  balle.x = j.x + (dx/n) * (R_JOUEUR + R_BALLE + .4);
-  balle.y = j.y + (dy/n) * (R_JOUEUR + R_BALLE + .4);
-  balle.vx = (dx/n) * puissance;
-  balle.vy = (dy/n) * puissance;
-  balle.gelCol = 8;
-  etincelles(balle.x, balle.y, '#F2B705', 10);
-}
+
 
 btnPrendre.addEventListener('touchstart', e=>{e.preventDefault();actionPrendre();}, {passive:false});
 btnPrendre.addEventListener('mousedown',  e=>{e.preventDefault();actionPrendre();});
@@ -1164,7 +1276,6 @@ btnTirer.addEventListener('touchstart', e=>{e.preventDefault();debutCharge();}, 
 btnTirer.addEventListener('touchend',   e=>{e.preventDefault();finCharge();},  {passive:false});
 btnTirer.addEventListener('touchcancel',e=>{finCharge();});
 btnTirer.addEventListener('mousedown',  e=>{e.preventDefault();debutCharge();});
-window.addEventListener('mouseup', ()=>{ if(chargeActive) finCharge(); });
 
 /* =========================================================
    4. LOGIQUE DE JEU
@@ -1187,9 +1298,9 @@ const elFlash = document.getElementById('flash');
 let flashTimer = null;
 function flash(txt){
   elFlash.textContent = txt;
-  elFlash.classList.remove('show');
-  void elFlash.offsetWidth;
   elFlash.classList.add('show');
+  if(flashTimer) clearTimeout(flashTimer);
+  flashTimer = setTimeout(()=>{ elFlash.classList.remove('show'); }, 1600);
 }
 
 const annonce   = document.getElementById('annonce');
@@ -1438,8 +1549,8 @@ function fairePasse(de, vers, equipe){
   balle.tenuPar = null;
   balle.x = de.x + dx/dist * (R_JOUEUR + R_BALLE + .3);
   balle.y = de.y + dy/dist * (R_JOUEUR + R_BALLE + .3);
-  // la passe est dosée : assez forte pour arriver, pas trop pour être contrôlable
-  const force = Math.min(2.3, 0.9 + dist * 0.035);
+  // la passe est DOUCE : le receveur doit pouvoir la contrôler
+  const force = Math.min(1.35, 0.55 + dist * 0.018);
   balle.vx = dx/dist * force;
   balle.vy = dy/dist * force;
   balle.gelCol = 10;
@@ -1506,13 +1617,16 @@ function majIA(j, equipe){
                     || (versLeHaut && france[actif].aLaBalle ? france[actif] : null);
 
     if(porteurAmi){
-      // un coéquipier a le ballon : on MONTE devant lui, écarté sur le côté,
-      // pour lui offrir une solution de passe.
+      // un coéquipier a le ballon : je monte devant lui, BIEN ÉCARTÉ sur mon côté,
+      // pour lui offrir une vraie solution de passe (et ne pas lui coller aux basques).
       const cote = (j.base.x < 50) ? -1 : 1;
-      cx = 50 + cote * 20 + Math.sin(jeu.temps*.015 + j.base.x)*4;
-      // DEVANT le porteur (vers le but adverse), pas derrière !
-      cy = porteurAmi.y + (versLeHaut ? -20 : 20);
+      cx = 50 + cote * 30 + Math.sin(jeu.temps*.012 + j.base.x)*4;   // large !
+      cy = porteurAmi.y + (versLeHaut ? -22 : 22);
       cy = versLeHaut ? Math.max(16, cy) : Math.min(T.h-16, cy);
+      // si je suis quand même trop près du porteur, je m'écarte encore
+      if(Math.hypot(porteurAmi.x - j.x, porteurAmi.y - j.y) < 18){
+        cx = 50 + cote * 36;
+      }
     } else {
       // personne n'a le ballon : on couvre sa zone, un peu vers le ballon
       cx = j.base.x + (balle.x - j.base.x) * .3;
@@ -1727,12 +1841,6 @@ function majJeu(){
     }
   }
 
-  // --- charge du tir ---
-  if(chargeActive){
-    charge = Math.min(CHARGE_MAX, charge + 1);
-    jauge.style.height = (charge/CHARGE_MAX*100) + '%';
-    if(!jad().aLaBalle){ chargeActive=false; jauge.style.height='0%'; btnTirer.classList.remove('down'); }
-  }
 
   // ---------- LE JOUEUR QUE TU CONTRÔLES ----------
   const moi = jad();
@@ -1834,18 +1942,21 @@ function majJeu(){
     }
   }
 
-  // les joueurs ne se traversent pas
+  // les joueurs ne se traversent pas ET gardent leurs distances
   const tous = [...france, ...argentine];
   for(let a=0;a<tous.length;a++){
     for(let b=a+1;b<tous.length;b++){
       const A = tous[a], B = tous[b];
       const dx = A.x - B.x, dy = A.y - B.y;
       const dist = Math.hypot(dx,dy);
-      const min = R_JOUEUR*2;
+      // écart minimum GÉNÉREUX : ils ne se marchent pas dessus
+      const min = R_JOUEUR * 2.7;
       if(dist < min && dist > 0){
         const push = (min - dist)/2;
         A.x += dx/dist*push;  A.y += dy/dist*push;
         B.x -= dx/dist*push;  B.y -= dy/dist*push;
+      } else if(dist === 0){
+        A.x += 1; B.x -= 1;
       }
     }
   }
@@ -2321,6 +2432,108 @@ function dessinerParticules(){
   g.globalAlpha = 1;
 }
 
+/* ---------- LA FLÈCHE DE VISÉE (transparente, sur le terrain) ----------
+   Elle part du joueur, montre la DIRECTION et la PUISSANCE du tir. */
+function dessinerVisee(){
+  if(!vise.actif || vise.force < 0.05) return;
+  const moi = jad();
+  if(!moi || !moi.aLaBalle) return;
+
+  const g = ctx;
+  const p = vise.force;                       // 0 -> 1
+  const longueur = 14 + p * 46;               // longueur de la flèche, en unités
+  const ox = moi.x, oy = moi.y;               // origine = le joueur
+  const tx = ox + vise.dirX * longueur;
+  const ty = oy + vise.dirY * longueur;
+
+  // couleur : blanc (passe douce) -> jaune -> rouge (tir puissant)
+  let couleur, halo;
+  if(p < 0.35)      { couleur = '#FFFFFF'; halo = 'rgba(255,255,255,.30)'; }
+  else if(p < 0.7)  { couleur = '#F2B705'; halo = 'rgba(242,183,5,.30)'; }
+  else              { couleur = '#FF4D4D'; halo = 'rgba(255,77,77,.30)'; }
+
+  g.save();
+
+  // --- la trajectoire prévue (pointillés transparents) ---
+  g.globalAlpha = 0.55;
+  g.strokeStyle = couleur;
+  g.lineWidth = Math.max(2.5, L(1.0));
+  g.setLineDash([L(2.2), L(1.8)]);
+  g.beginPath();
+  g.moveTo(X(ox), Y(oy));
+  g.lineTo(X(tx), Y(ty));
+  g.stroke();
+  g.setLineDash([]);
+
+  // --- la grosse flèche (semi-transparente) ---
+  g.globalAlpha = 0.75;
+  const ang = Math.atan2(Y(ty)-Y(oy), X(tx)-X(ox));
+  const tete = L(3.4 + p*2.2);
+  g.translate(X(tx), Y(ty));
+  g.rotate(ang);
+  g.beginPath();
+  g.moveTo(tete, 0);
+  g.lineTo(-tete*0.55,  tete*0.7);
+  g.lineTo(-tete*0.2,   0);
+  g.lineTo(-tete*0.55, -tete*0.7);
+  g.closePath();
+  g.fillStyle = couleur;
+  g.fill();
+  g.lineWidth = Math.max(1.5, L(.5));
+  g.strokeStyle = '#0E1B2A';
+  g.stroke();
+  g.restore();
+
+  // --- JAUGE DE PUISSANCE : des barres qui montent le long de la flèche ---
+  g.save();
+  g.globalAlpha = 0.85;
+  const nBarres = 5;
+  for(let i=0;i<nBarres;i++){
+    const rempli = (p >= (i+1)/nBarres);
+    const t = 0.30 + (i/nBarres) * 0.55;
+    const bx = ox + vise.dirX * longueur * t;
+    const by = oy + vise.dirY * longueur * t;
+    // barre perpendiculaire à la flèche
+    const px = -vise.dirY, py = vise.dirX;
+    const demi = L(1.5 + i*0.35);
+    g.beginPath();
+    g.moveTo(X(bx) + px*demi, Y(by) + py*demi);
+    g.lineTo(X(bx) - px*demi, Y(by) - py*demi);
+    g.lineWidth = Math.max(2, L(.85));
+    g.strokeStyle = rempli ? couleur : 'rgba(255,255,255,.22)';
+    g.stroke();
+  }
+  g.restore();
+
+  // --- halo autour du joueur : rappelle qu'il vise ---
+  g.save();
+  g.globalAlpha = 0.5;
+  g.beginPath();
+  g.arc(X(ox), Y(oy), L(R_JOUEUR + 2.5), 0, Math.PI*2);
+  g.fillStyle = halo;
+  g.fill();
+  g.restore();
+
+  // --- élastique du lance-pierre : du doigt vers le joueur ---
+  g.save();
+  g.globalAlpha = 0.28;
+  g.strokeStyle = '#FFFFFF';
+  g.lineWidth = Math.max(1.5, L(.6));
+  g.setLineDash([L(1.2), L(1.2)]);
+  g.beginPath();
+  g.moveTo(X(vise.x0), Y(vise.y0));
+  g.lineTo(X(vise.x1), Y(vise.y1));
+  g.stroke();
+  g.setLineDash([]);
+  // le point où le doigt est posé
+  g.globalAlpha = 0.4;
+  g.beginPath();
+  g.arc(X(vise.x1), Y(vise.y1), L(2), 0, Math.PI*2);
+  g.fillStyle = '#FFFFFF';
+  g.fill();
+  g.restore();
+}
+
 function dessiner(){
   // le bouton s'adapte : PASSE si j'ai le ballon, sinon CHANGER
   if(jeu.enCours){
@@ -2369,6 +2582,7 @@ function dessiner(){
   france.forEach((j,i)=>{ if(i !== actif) dessinerFrancais(j, i); });
   dessinerFrancais(france[actif], actif);
 
+  dessinerVisee();          // la flèche de visée, par-dessus tout
   dessinerParticules();
 }
 
@@ -2700,7 +2914,10 @@ window.__jad = {
     nbPasses: NB_PASSES,
     gkAr:{x:+gkAr.x.toFixed(1),y:+gkAr.y.toFixed(1),plonge:gkAr.plonge,tient:gkAr.aLaBalle},
     gkFr:{x:+gkFr.x.toFixed(1),y:+gkFr.y.toFixed(1),plonge:gkFr.plonge,tient:gkFr.aLaBalle},
-    balle:{x:+balle.x.toFixed(1),y:+balle.y.toFixed(1),tenu:balle.tenuPar},
+    balle:{x:+balle.x.toFixed(1),y:+balle.y.toFixed(1),tenu:balle.tenuPar,
+           vx:+balle.vx.toFixed(2), vy:+balle.vy.toFixed(2)},
+    vise:{actif:vise.actif, force:+vise.force.toFixed(2),
+          dirX:+vise.dirX.toFixed(2), dirY:+vise.dirY.toFixed(2)},
     tab:{fr:tab.fr.slice(), ar:tab.ar.slice(), qui:tab.qui, actif:tab.actif},
   }),
   forcerVictoire: ()=>{ jeu.butsFr = 5; jeu.enCours = false; majScore(); gagner(); },
@@ -2748,6 +2965,16 @@ window.__jad = {
     france.forEach(j=>j.aLaBalle=false);
   },
   changer: ()=>changerJoueur(),
+  donneBallon: ()=>{
+    jeu.gele = 0;
+    france.forEach(j=>j.aLaBalle=false);
+    argentine.forEach(j=>j.aLaBalle=false);
+    const m = france[actif];
+    m.aLaBalle = true; m.garde = 30;
+    balle.tenuPar = 'fr';
+    balle.x = m.x; balle.y = m.y - 5;
+    balle.vx = balle.vy = 0;
+  },
 };
 
 })();
