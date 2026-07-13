@@ -1,0 +1,2756 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Jad et la Coupe du Monde — France vs Argentine</title>
+
+<!-- ====== INSTALLATION SUR IPHONE / ANDROID ======
+     iPhone : Safari -> bouton Partager -> "Sur l'ecran d'accueil" -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Coupe du Monde">
+<meta name="theme-color" content="#0B4FA8">
+<link rel="apple-touch-icon" href="icone-180.png">
+<link rel="apple-touch-icon" sizes="180x180" href="icone-180.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icone-192.png">
+<link rel="manifest" href="manifest.json">
+<script>
+  // Fonctionnement HORS-LIGNE
+  if('serviceWorker' in navigator){
+    window.addEventListener('load', function(){
+      navigator.serviceWorker.register('sw.js').catch(function(){});
+    });
+  }
+</script>
+<style>
+  :root{
+    --turf:#1F7A4C;
+    --turf-dark:#1A6A43;
+    --bleu:#0B4FA8;
+    --bleu-clair:#2C6FD1;
+    --rouge:#E03131;
+    --celeste:#6EC6E8;
+    --celeste-dark:#4AA9CE;
+    --or:#F2B705;
+    --or-clair:#FFE9A0;
+    --encre:#0E1B2A;
+    --blanc:#FFFFFF;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
+  html,body{height:100%;}
+  body{
+    min-height:100vh;
+    min-height:100dvh;   /* gère la barre d'adresse des navigateurs mobiles */
+    background:
+      radial-gradient(circle at 50% 0%, #163A5F 0%, #0E1B2A 60%);
+    color:var(--blanc);
+    font-family:"Arial Black","Arial Bold",Gadget,sans-serif;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    overflow:hidden;
+    touch-action:none;
+    user-select:none;
+  }
+
+  #jeu{
+    width:100%;
+    max-width:480px;
+    height:100vh;
+    height:100dvh;
+    max-height:900px;
+    display:flex;
+    flex-direction:column;
+    position:relative;
+    /* iPhone : on évite l'encoche en haut et la barre en bas */
+    padding-top:env(safe-area-inset-top);
+    padding-bottom:env(safe-area-inset-bottom);
+  }
+
+  /* ---------- TABLEAU DE SCORE ---------- */
+  #tableau{
+    display:flex;
+    align-items:stretch;
+    justify-content:center;
+    gap:0;
+    padding:10px 8px 8px;
+    flex:0 0 auto;
+  }
+  .equipe{
+    flex:1;
+    display:flex;
+    align-items:center;
+    gap:6px;
+    padding:7px 8px;
+    border:3px solid var(--encre);
+    background:var(--bleu);
+    box-shadow:0 4px 0 var(--encre);
+    min-width:0;
+  }
+  .equipe.arg{background:var(--celeste);color:var(--encre);justify-content:flex-end;}
+  .drapeau{width:22px;height:15px;border:2px solid var(--encre);flex:0 0 auto;}
+  .fr-flag{background:linear-gradient(to right,#0B4FA8 33.3%,#fff 33.3% 66.6%,#E03131 66.6%);}
+  .ar-flag{background:linear-gradient(to bottom,#6EC6E8 33.3%,#fff 33.3% 66.6%,#6EC6E8 66.6%);}
+  .nom{font-size:12px;letter-spacing:.5px;white-space:nowrap;overflow:hidden;}
+  .pts{
+    font-size:28px;
+    line-height:1;
+    padding:0 4px;
+    min-width:32px;
+    text-align:center;
+    margin-left:auto;
+  }
+  .equipe.arg .pts{margin-left:0;margin-right:auto;}
+  @media (max-width:380px){
+    .nom{font-size:10px;}
+    .pts{font-size:24px;min-width:26px;}
+  }
+  #centre{
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    padding:0 8px;
+    flex:0 0 auto;
+  }
+  #chrono{font-size:11px;letter-spacing:2px;opacity:.75;}
+  #objectif{font-size:9px;letter-spacing:1px;opacity:.55;margin-top:2px;white-space:nowrap;}
+
+  /* jauge des 5 buts */
+  #etoiles{display:flex;gap:4px;margin-top:4px;}
+  .etoile{
+    width:11px;height:11px;
+    border:2px solid var(--encre);
+    background:rgba(255,255,255,.15);
+    transform:rotate(45deg);
+  }
+  .etoile.on{background:var(--or);box-shadow:0 0 8px var(--or);}
+
+  /* ---------- TERRAIN ---------- */
+  #zone{
+    flex:1 1 auto;
+    position:relative;
+    padding:0 8px;
+    min-height:120px;
+    overflow:hidden;
+  }
+  canvas#terrain{
+    position:absolute;
+    top:0;
+    left:8px;
+    right:8px;
+    bottom:0;
+    width:calc(100% - 16px);
+    height:100%;
+    display:block;
+    border:4px solid var(--encre);
+    box-shadow:0 6px 0 rgba(0,0,0,.45);
+    background:var(--turf);
+  }
+
+  /* les manettes ne doivent JAMAIS disparaître */
+  #manettes{
+    flex:0 0 auto;
+  }
+
+  /* bandeau d'annonce (BUT !, etc.) */
+  /* Grande annonce : UNIQUEMENT pour les grands moments (BUT, coup d'envoi).
+     Elle est plus petite et placée en HAUT pour ne pas cacher le jeu. */
+  #annonce{
+    position:absolute;
+    left:0;right:0;
+    top:14%;
+    text-align:center;
+    pointer-events:none;
+    opacity:0;
+    transform:scale(.6);
+    z-index:6;
+  }
+  #annonce.show{animation:pop 1.1s cubic-bezier(.2,1.4,.4,1) forwards;}
+  #annonce .gros{
+    display:inline-block;
+    font-size:32px;
+    letter-spacing:2px;
+    padding:6px 16px;
+    background:var(--or);
+    color:var(--encre);
+    border:4px solid var(--encre);
+    transform:rotate(-3deg);
+    box-shadow:0 5px 0 var(--encre);
+  }
+  #annonce .petit{
+    display:block;
+    margin-top:6px;
+    font-size:12px;
+    letter-spacing:2px;
+    color:#fff;
+    text-shadow:0 2px 0 var(--encre);
+  }
+  @keyframes pop{
+    0%{opacity:0;transform:scale(.5) rotate(-8deg);}
+    18%{opacity:1;transform:scale(1.12) rotate(2deg);}
+    30%{transform:scale(1) rotate(0);}
+    75%{opacity:1;transform:scale(1);}
+    100%{opacity:0;transform:scale(.95);}
+  }
+
+  /* PETIT BANDEAU : pour les messages courants (AÏE, ARRÊT, PASSE...).
+     Une simple ligne en haut du terrain : elle ne cache RIEN. */
+  #flash{
+    position:absolute;
+    top:6px;
+    left:50%;
+    transform:translateX(-50%) translateY(-14px);
+    padding:5px 14px;
+    background:rgba(14,27,42,.9);
+    border:2px solid rgba(255,255,255,.5);
+    color:#fff;
+    font-size:12px;
+    letter-spacing:1px;
+    white-space:nowrap;
+    pointer-events:none;
+    opacity:0;
+    z-index:6;
+    border-radius:2px;
+  }
+  #flash.show{animation:flashIn 1.5s ease forwards;}
+  @keyframes flashIn{
+    0%  {opacity:0;transform:translateX(-50%) translateY(-14px);}
+    12% {opacity:1;transform:translateX(-50%) translateY(0);}
+    80% {opacity:1;transform:translateX(-50%) translateY(0);}
+    100%{opacity:0;transform:translateX(-50%) translateY(-8px);}
+  }
+
+  /* ---------- MANETTES ---------- */
+  #manettes{
+    flex:0 0 auto;
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    padding:14px 16px 20px;
+    gap:12px;
+  }
+
+  /* joystick */
+  #stick{
+    width:130px;height:130px;
+    border-radius:50%;
+    border:4px solid var(--encre);
+    background:
+      radial-gradient(circle at 50% 35%, #2C6FD1 0%, #0B4FA8 70%);
+    position:relative;
+    flex:0 0 auto;
+    box-shadow:0 6px 0 var(--encre);
+  }
+  #stick::after{
+    content:"";
+    position:absolute;
+    inset:14px;
+    border-radius:50%;
+    border:2px dashed rgba(255,255,255,.25);
+  }
+  #pouce{
+    position:absolute;
+    width:56px;height:56px;
+    border-radius:50%;
+    background:var(--blanc);
+    border:4px solid var(--encre);
+    left:50%;top:50%;
+    transform:translate(-50%,-50%);
+    box-shadow:0 3px 0 rgba(0,0,0,.4);
+  }
+
+  #boutons{
+    display:flex;
+    flex-direction:column;
+    gap:8px;
+    flex:0 0 auto;
+  }
+  .btn{
+    width:120px;
+    padding:10px 0;
+    border:4px solid var(--encre);
+    font-family:inherit;
+    font-size:15px;
+    letter-spacing:1px;
+    color:var(--encre);
+    cursor:pointer;
+    box-shadow:0 5px 0 var(--encre);
+    transition:transform .05s, box-shadow .05s;
+    position:relative;
+    overflow:hidden;
+  }
+  .btn:active,.btn.down{
+    transform:translateY(4px);
+    box-shadow:0 1px 0 var(--encre);
+  }
+  #btnChanger{background:#F2B705;}
+  #btnPrendre{background:var(--blanc);}
+  #btnTirer{background:var(--rouge);color:var(--blanc);}
+  .btn .touche{
+    display:block;
+    font-size:8px;
+    letter-spacing:1px;
+    opacity:.6;
+    margin-top:1px;
+  }
+  /* jauge de puissance qui remplit le bouton TIRER */
+  #jauge{
+    position:absolute;
+    left:0;bottom:0;
+    width:100%;
+    height:0%;
+    background:var(--or);
+    opacity:.85;
+    pointer-events:none;
+  }
+  #btnTirer span{position:relative;z-index:2;}
+
+  /* ====== BANDEROLE "TIRS AU BUT" — FOND BLEU ====== */
+  #banderole{
+    position:fixed;
+    inset:0;
+    z-index:80;
+    display:none;
+    align-items:center;
+    justify-content:center;
+    /* FOND BLEU */
+    background:linear-gradient(180deg,#0B4FA8 0%,#12529E 45%,#06285C 100%);
+  }
+  #banderole.on{display:flex;animation:bandFond .5s ease;}
+  @keyframes bandFond{from{opacity:0;}to{opacity:1;}}
+
+  .bandContenu{
+    width:100%;
+    text-align:center;
+    transform:rotate(-2.5deg);
+  }
+  /* la banderole elle-même : une bande blanche tendue en travers */
+  .bandTexte{
+    background:#FFFFFF;
+    color:#0B4FA8;
+    border-top:6px solid var(--encre);
+    border-bottom:6px solid var(--encre);
+    padding:16px 0;
+    font-size:clamp(28px,9vw,52px);
+    letter-spacing:3px;
+    box-shadow:0 10px 0 rgba(0,0,0,.35);
+    animation:bandEntree .7s cubic-bezier(.2,1.5,.4,1);
+  }
+  @keyframes bandEntree{
+    0%  {transform:scaleX(0);opacity:0;}
+    60% {transform:scaleX(1.05);opacity:1;}
+    100%{transform:scaleX(1);}
+  }
+  .bandEtoiles{
+    color:var(--or);
+    font-size:22px;
+    letter-spacing:8px;
+    margin-bottom:10px;
+    text-shadow:0 2px 0 var(--encre);
+  }
+  .bandSous{
+    margin-top:12px;
+    color:#FFFFFF;
+    font-size:clamp(11px,3.4vw,15px);
+    letter-spacing:2px;
+    text-shadow:0 2px 0 rgba(0,0,0,.5);
+  }
+
+  /* ====== PANNEAU DES TIRS AU BUT ====== */
+  #panneauTAB{
+    position:absolute;
+    top:8px; left:50%;
+    transform:translateX(-50%);
+    display:none;
+    flex-direction:column;
+    gap:4px;
+    background:rgba(14,27,42,.85);
+    border:3px solid var(--encre);
+    padding:6px 10px;
+    z-index:5;
+  }
+  #panneauTAB.on{display:flex;}
+  .ligneTAB{display:flex;align-items:center;gap:8px;}
+  .ligneTAB .eq{
+    font-size:11px;
+    width:32px;
+    color:#fff;
+    background:var(--bleu);
+    border:2px solid var(--encre);
+    text-align:center;
+    padding:1px 0;
+  }
+  .ligneTAB .eq.arg{background:var(--celeste);color:var(--encre);}
+  .ligneTAB .tirs{display:flex;gap:3px;}
+  .tirs i{
+    width:13px;height:13px;
+    border-radius:50%;
+    border:2px solid var(--encre);
+    background:rgba(255,255,255,.2);
+    display:block;
+  }
+  .tirs i.but{background:#22C55E;}
+  .tirs i.rate{background:#E03131;}
+
+  /* ====== CHAMP DE PERSONNALISATION DU NOM ====== */
+  .champNom{
+    margin-bottom:14px;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    gap:5px;
+  }
+  .champNom label{
+    font-size:10px;
+    letter-spacing:2px;
+    color:var(--or);
+  }
+  #saisieNom{
+    width:190px;
+    padding:11px 10px;
+    text-align:center;
+    font-family:"Arial Black",Arial,sans-serif;
+    font-size:19px;
+    letter-spacing:2px;
+    text-transform:uppercase;
+    color:var(--encre);
+    background:#FFFFFF;
+    border:4px solid var(--encre);
+    box-shadow:0 4px 0 var(--encre);
+    outline:none;
+  }
+  #saisieNom:focus{background:#FFF6D5;}
+
+  /* ====== ÉCRAN DE DÉFAITE ====== */
+  #rejouerPerdu{
+    position:fixed;
+    inset:0;
+    z-index:75;
+    display:none;
+    align-items:center;
+    justify-content:center;
+    background:rgba(6,20,44,.93);
+  }
+  #rejouerPerdu.on{display:flex;}
+  .perduBoite{
+    text-align:center;
+    padding:26px;
+  }
+  .perduTitre{
+    font-size:34px;
+    color:var(--celeste);
+    letter-spacing:2px;
+    text-shadow:0 3px 0 var(--encre);
+    margin-bottom:8px;
+  }
+  .perduTexte{
+    font-size:14px;
+    letter-spacing:2px;
+    color:#fff;
+    opacity:.85;
+    margin-bottom:20px;
+  }
+  #btnRejouerPerdu{
+    padding:15px 30px;
+    font-family:inherit;
+    font-size:16px;
+    letter-spacing:2px;
+    background:var(--or);
+    color:var(--encre);
+    border:4px solid var(--encre);
+    box-shadow:0 6px 0 var(--encre);
+    cursor:pointer;
+  }
+  #btnRejouerPerdu:active{transform:translateY(5px);box-shadow:0 1px 0 var(--encre);}
+
+  /* chrono qui devient rouge dans les 30 dernières secondes */
+  #chrono.urgent{
+    color:#FF6B6B;
+    animation:pulseChrono .8s ease-in-out infinite;
+  }
+  @keyframes pulseChrono{
+    50%{transform:scale(1.14);}
+  }
+
+  /* ====== ÉCRAN TROPHÉE ====== */
+  #trophee{
+    position:fixed;
+    inset:0;
+    background:radial-gradient(circle at 50% 40%, #1B4A7A 0%, #0A1622 70%);
+    display:none;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    z-index:50;
+    text-align:center;
+    padding:20px;
+  }
+  #trophee.on{display:flex;}
+  #trophee h1{
+    font-size:30px;
+    letter-spacing:2px;
+    color:var(--or);
+    text-shadow:0 3px 0 var(--encre);
+    margin-bottom:2px;
+  }
+  #trophee h2{
+    font-size:13px;
+    letter-spacing:3px;
+    color:#fff;
+    opacity:.8;
+    font-weight:normal;
+    margin-bottom:14px;
+  }
+  #trophee svg{width:min(62vw,240px);height:auto;filter:drop-shadow(0 10px 22px rgba(0,0,0,.6));}
+  #trophee .score-final{
+    margin-top:14px;
+    font-size:15px;
+    letter-spacing:2px;
+    color:#fff;
+  }
+  #rejouer{
+    margin-top:20px;
+    padding:14px 26px;
+    font-family:inherit;
+    font-size:15px;
+    letter-spacing:1px;
+    background:var(--or);
+    color:var(--encre);
+    border:4px solid var(--encre);
+    box-shadow:0 6px 0 var(--encre);
+    cursor:pointer;
+  }
+  #rejouer:active{transform:translateY(5px);box-shadow:0 1px 0 var(--encre);}
+
+  /* le trophée se dessine trait par trait */
+  .trace{
+    stroke-dasharray:var(--len);
+    stroke-dashoffset:var(--len);
+    animation:tracer 1.5s ease forwards;
+  }
+  @keyframes tracer{to{stroke-dashoffset:0;}}
+  .remplir{opacity:0;animation:remplissage .8s ease forwards;}
+  @keyframes remplissage{to{opacity:1;}}
+
+  #confettis{position:fixed;inset:0;pointer-events:none;z-index:60;}
+
+  /* ---------- ÉCRAN DE DÉPART ---------- */
+  #depart{
+    position:fixed;
+    inset:0;
+    /* FOND BLEU */
+    background:
+      radial-gradient(circle at 50% 38%, #2E7BD6 0%, #12529E 42%, #06285C 100%);
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    z-index:70;
+    text-align:center;
+    padding:20px;
+    overflow:hidden;
+  }
+  #depart.off{display:none;}
+  /* confettis de l'accueil, derrière le contenu */
+  #confDepart{
+    position:absolute;
+    top:0; left:0;
+    width:100%;
+    height:100%;
+    display:block;
+    z-index:0;
+    pointer-events:none;
+  }
+  #depart > *:not(#confDepart){position:relative;z-index:1;}
+
+  /* la coupe sur l'écran d'accueil */
+  #coupeAccueil{
+    margin-bottom:8px;
+    animation:flotte 3s ease-in-out infinite;
+    line-height:0;
+  }
+  #coupeAccueil svg{
+    width:min(38vw,130px);
+    height:auto;
+    filter:drop-shadow(0 8px 20px rgba(0,0,0,.55));
+  }
+  @keyframes flotte{
+    0%,100%{transform:translateY(0) rotate(-1.5deg);}
+    50%    {transform:translateY(-9px) rotate(1.5deg);}
+  }
+  #depart .titre{
+    font-size:26px;
+    letter-spacing:1px;
+    line-height:1.25;
+    margin-bottom:6px;
+    text-shadow:0 3px 0 rgba(0,0,0,.35);
+  }
+  #depart .titre em{color:var(--or);font-style:normal;}
+  #depart .sous{
+    font-size:12px;
+    letter-spacing:2px;
+    opacity:.85;
+    font-weight:normal;
+    margin-bottom:16px;
+  }
+  #depart .regles{
+    background:rgba(0,0,0,.28);
+    border:2px solid rgba(255,255,255,.28);
+  }
+  .regles{
+    text-align:left;
+    font-family:Arial,sans-serif;
+    font-size:13px;
+    line-height:1.7;
+    background:rgba(255,255,255,.07);
+    border:2px solid rgba(255,255,255,.18);
+    padding:14px 16px;
+    margin-bottom:20px;
+    max-width:330px;
+  }
+  .regles b{color:var(--or);}
+  .regles .k{
+    display:inline-block;
+    background:#fff;color:var(--encre);
+    border:2px solid var(--encre);
+    padding:0 6px;
+    font-family:"Arial Black",sans-serif;
+    font-size:11px;
+    margin:0 1px;
+  }
+  #jouer{
+    padding:16px 34px;
+    font-family:inherit;
+    font-size:18px;
+    letter-spacing:2px;
+    background:var(--or);
+    color:var(--encre);
+    border:4px solid var(--encre);
+    box-shadow:0 6px 0 var(--encre);
+    cursor:pointer;
+  }
+  #jouer:active{transform:translateY(5px);box-shadow:0 1px 0 var(--encre);}
+
+  @media (max-height:700px){
+    #stick{width:110px;height:110px;}
+    #pouce{width:48px;height:48px;}
+    .btn{width:104px;padding:12px 0;font-size:15px;}
+    #manettes{padding:10px 14px 14px;}
+    .pts{font-size:24px;}
+  }
+  @media (prefers-reduced-motion:reduce){
+    *{animation-duration:.01ms !important;}
+    .trace{stroke-dashoffset:0;}
+    .remplir{opacity:1;}
+  }
+</style>
+</head>
+<body>
+
+<div id="jeu">
+
+  <!-- SCORE -->
+  <div id="tableau">
+    <div class="equipe fr">
+      <div class="drapeau fr-flag"></div>
+      <div class="nom">FRANCE</div>
+      <div class="pts" id="scoreFr">0</div>
+    </div>
+    <div id="centre">
+      <div id="chrono">MI-TEMPS 1</div>
+      <div id="etoiles"></div>
+      <div id="objectif">5 BUTS = LA COUPE</div>
+    </div>
+    <div class="equipe arg">
+      <div class="pts" id="scoreAr">0</div>
+      <div class="nom">ARGENTINE</div>
+      <div class="drapeau ar-flag"></div>
+    </div>
+  </div>
+
+  <!-- TERRAIN -->
+  <div id="zone">
+    <canvas id="terrain"></canvas>
+    <div id="annonce"><span class="gros"></span><span class="petit"></span></div>
+    <div id="flash"></div>
+
+    <!-- PANNEAU DES TIRS AU BUT (les 5 tirs de chaque équipe) -->
+    <div id="panneauTAB">
+      <div class="ligneTAB"><span class="eq">FRA</span><span class="tirs" id="tirsFr"></span></div>
+      <div class="ligneTAB"><span class="eq arg">ARG</span><span class="tirs" id="tirsAr"></span></div>
+    </div>
+  </div>
+
+  <!-- MANETTES -->
+  <div id="manettes">
+    <div id="stick"><div id="pouce"></div></div>
+    <div id="boutons">
+      <button class="btn" id="btnChanger">CHANGER<span class="touche">TOUCHE C</span></button>
+      <button class="btn" id="btnPrendre">PRENDRE<span class="touche">TOUCHE A</span></button>
+      <button class="btn" id="btnTirer"><div id="jauge"></div><span>TIRER<span class="touche">ESPACE</span></span></button>
+    </div>
+  </div>
+</div>
+
+<!-- ====== BANDEROLE "TIRS AU BUT" (fond bleu) ====== -->
+<div id="banderole">
+  <div class="bandContenu">
+    <div class="bandEtoiles">★ ★ ★</div>
+    <div class="bandTexte">TIRS AU BUT</div>
+    <div class="bandSous">ÉGALITÉ APRÈS 5 MINUTES !</div>
+  </div>
+</div>
+
+<!-- ====== ÉCRAN DE DÉPART ====== -->
+<div id="depart">
+  <canvas id="confDepart"></canvas>
+  <div id="coupeAccueil"></div>
+  <div class="titre" id="titreAccueil">JAD<br><em>ET LA COUPE DU MONDE</em></div>
+  <div class="sous">FRANCE &nbsp;VS&nbsp; ARGENTINE &nbsp;·&nbsp; 3 CONTRE 3</div>
+
+  <!-- PERSONNALISATION DU NOM -->
+  <div class="champNom">
+    <label for="saisieNom">TON NOM (n&deg;10)</label>
+    <input id="saisieNom" type="text" maxlength="10" autocomplete="off"
+           spellcheck="false" placeholder="JAD">
+  </div>
+
+  <div class="regles">
+    🕹️ <b>Bouge</b> ton joueur avec le joystick (fl&egrave;ches <span class="k">&larr; &uarr; &darr; &rarr;</span>).<br>
+    🔄 <b>CHANGER</b> : passe au co&eacute;quipier le plus proche du ballon <span class="k">C</span><br>
+    ⚪ <b>PRENDRE</b> : approche-toi du ballon et appuie <span class="k">A</span><br>
+    🥅 <b>TIRER</b> : <b>garde le doigt appuy&eacute;</b> pour charger, l&acirc;che pour tirer <span class="k">ESPACE</span><br>
+    ⏱️ <b>5 minutes</b> de match. &Eacute;galit&eacute; &agrave; la fin &rarr; <b>tirs au but</b> !<br>
+    🏆 <b>5 buts</b> et tu gagnes la Coupe du Monde !
+  </div>
+  <button id="jouer">COUP D'ENVOI</button>
+</div>
+
+<!-- ====== ÉCRAN DE DÉFAITE ====== -->
+<div id="rejouerPerdu">
+  <div class="perduBoite">
+    <div class="perduTitre">DOMMAGE !</div>
+    <div class="perduTexte" id="perduScore"></div>
+    <button id="btnRejouerPerdu">REJOUER</button>
+  </div>
+</div>
+
+<!-- ÉCRAN TROPHÉE -->
+<div id="trophee">
+  <h1>JAD CHAMPION DU MONDE !</h1>
+  <h2>FRANCE &nbsp;•&nbsp; 5 BUTS</h2>
+  <svg id="coupe" viewBox="0 0 200 280" xmlns="http://www.w3.org/2000/svg" aria-label="La Coupe du Monde dessinée">
+    <defs>
+      <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%"  stop-color="#FFE9A0"/>
+        <stop offset="35%" stop-color="#F2B705"/>
+        <stop offset="70%" stop-color="#C98A05"/>
+        <stop offset="100%" stop-color="#FFDD77"/>
+      </linearGradient>
+      <linearGradient id="goldDark" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0%"  stop-color="#B87D04"/>
+        <stop offset="50%" stop-color="#F2B705"/>
+        <stop offset="100%" stop-color="#B87D04"/>
+      </linearGradient>
+      <linearGradient id="malachite" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%"  stop-color="#2E8B57"/>
+        <stop offset="50%" stop-color="#14513A"/>
+        <stop offset="100%" stop-color="#0C3527"/>
+      </linearGradient>
+      <radialGradient id="globe" cx="38%" cy="32%">
+        <stop offset="0%"  stop-color="#FFF0B8"/>
+        <stop offset="55%" stop-color="#F2B705"/>
+        <stop offset="100%" stop-color="#B07705"/>
+      </radialGradient>
+    </defs>
+
+    <!-- halo -->
+    <circle class="remplir" style="animation-delay:1.4s" cx="100" cy="112" r="76" fill="#F2B705" opacity=".18"/>
+
+    <!-- SOCLE malachite (2 anneaux) -->
+    <g class="remplir" style="animation-delay:.1s">
+      <rect x="52" y="243" width="96" height="19" rx="4" fill="url(#malachite)" stroke="#0E1B2A" stroke-width="3"/>
+      <rect x="56" y="226" width="88" height="18" rx="3" fill="url(#malachite)" stroke="#0E1B2A" stroke-width="3"/>
+      <rect x="52" y="252" width="96" height="4" fill="#0C3527" opacity=".6"/>
+    </g>
+    <!-- plaque -->
+    <rect class="remplir" style="animation-delay:.5s" x="76" y="248" width="48" height="9" rx="2" fill="url(#goldDark)" stroke="#0E1B2A" stroke-width="2"/>
+
+    <!-- PIED du trophée -->
+    <path class="remplir" style="animation-delay:.3s"
+      d="M84 226 L88 206 Q100 200 112 206 L116 226 Z"
+      fill="url(#goldDark)" stroke="#0E1B2A" stroke-width="3" stroke-linejoin="round"/>
+
+    <!-- LES DEUX ATHLÈTES : deux corps qui jaillissent en spirale.
+         L'essentiel = le VIDE entre les deux corps, c'est lui qui
+         donne la silhouette reconnaissable de la Coupe. -->
+
+    <!-- ATHLÈTE GAUCHE : part du pied, s'évase vers l'extérieur,
+         puis remonte et se penche vers le centre pour tenir le globe -->
+    <path class="remplir" style="animation-delay:.7s"
+      d="M90 214
+         C 84 196, 74 180, 66 156
+         C 58 130, 62 108, 78 92
+         C 84 86, 90 82, 94 80
+         L 92 92
+         C 82 100, 74 116, 76 136
+         C 78 156, 88 176, 96 196
+         C 98 202, 99 208, 99 214 Z"
+      fill="url(#gold)" stroke="#0E1B2A" stroke-width="3" stroke-linejoin="round"/>
+
+    <!-- ATHLÈTE DROIT : miroir -->
+    <path class="remplir" style="animation-delay:.85s"
+      d="M110 214
+         C 116 196, 126 180, 134 156
+         C 142 130, 138 108, 122 92
+         C 116 86, 110 82, 106 80
+         L 108 92
+         C 118 100, 126 116, 124 136
+         C 122 156, 112 176, 104 196
+         C 102 202, 101 208, 101 214 Z"
+      fill="url(#gold)" stroke="#0E1B2A" stroke-width="3" stroke-linejoin="round"/>
+
+    <!-- torsion : légers reflets qui suggèrent le muscle/la spirale -->
+    <path class="remplir" style="animation-delay:1s"
+      d="M84 100 C 72 118, 70 140, 78 162"
+      fill="none" stroke="#FFF0B8" stroke-width="2.5" stroke-linecap="round" opacity=".55"/>
+    <path class="remplir" style="animation-delay:1s"
+      d="M116 100 C 128 118, 130 140, 122 162"
+      fill="none" stroke="#FFF0B8" stroke-width="2.5" stroke-linecap="round" opacity=".55"/>
+
+    <!-- les deux corps se rejoignent au-dessus du pied (le "nœud") -->
+    <path class="remplir" style="animation-delay:.95s"
+      d="M88 212 Q100 202 112 212 Q100 220 88 212 Z"
+      fill="url(#goldDark)" stroke="#0E1B2A" stroke-width="2.5" stroke-linejoin="round"/>
+
+    <!-- ÉPAULES / bras qui viennent soutenir le globe -->
+    <path class="remplir" style="animation-delay:1.05s"
+      d="M94 80 C 90 72, 88 66, 90 60 L 100 66 L 96 82 Z"
+      fill="url(#gold)" stroke="#0E1B2A" stroke-width="2.5" stroke-linejoin="round"/>
+    <path class="remplir" style="animation-delay:1.05s"
+      d="M106 80 C 110 72, 112 66, 110 60 L 100 66 L 104 82 Z"
+      fill="url(#gold)" stroke="#0E1B2A" stroke-width="2.5" stroke-linejoin="round"/>
+
+    <!-- LE GLOBE -->
+    <circle class="remplir" style="animation-delay:1.15s" cx="100" cy="56" r="34"
+      fill="url(#globe)" stroke="#0E1B2A" stroke-width="3.5"/>
+    <!-- méridiens / parallèles -->
+    <g class="remplir" style="animation-delay:1.35s" fill="none" stroke="#8A5E03" stroke-width="1.6" opacity=".75">
+      <ellipse cx="100" cy="56" rx="12" ry="34"/>
+      <ellipse cx="100" cy="56" rx="24" ry="34"/>
+      <line x1="66" y1="56" x2="134" y2="56"/>
+      <path d="M70 40 Q100 32 130 40"/>
+      <path d="M70 72 Q100 80 130 72"/>
+    </g>
+    <!-- continents stylisés -->
+    <g class="remplir" style="animation-delay:1.45s" fill="#8A5E03" opacity=".55">
+      <path d="M84 42 q10 -4 16 2 q-4 8 -12 8 q-8 -2 -4 -10 Z"/>
+      <path d="M104 58 q10 -2 14 6 q-6 8 -14 4 q-4 -6 0 -10 Z"/>
+      <path d="M82 64 q8 2 8 10 q-8 4 -12 -3 q-1 -6 4 -7 Z"/>
+    </g>
+    <!-- éclat -->
+    <circle class="remplir" style="animation-delay:1.55s" cx="88" cy="44" r="7" fill="#FFF6D5" opacity=".65"/>
+  </svg>
+  <div class="score-final" id="scoreFinal"></div>
+  <button id="rejouer">REJOUER</button>
+</div>
+<canvas id="confettis"></canvas>
+
+<script>
+(function(){
+"use strict";
+
+/* =========================================================
+   1. TERRAIN & ÉCHELLE
+   Le terrain est en "unités de jeu" (100 x 160), puis mis
+   à l'échelle vers le canvas. Ça garde la physique stable
+   quelle que soit la taille de l'écran.
+   ========================================================= */
+const T = { w:100, h:160 };           // unités de jeu
+const BUT = { largeur:40 };           // largeur des cages
+const cvs = document.getElementById('terrain');
+const ctx = cvs.getContext('2d');
+let SX = 4, SY = 4, S = 4, OX = 0, OY = 0, DPR = 1;
+
+function redimensionner(){
+  const box = cvs.getBoundingClientRect();
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  const cw = Math.max(200, box.width);
+  const ch = Math.max(200, box.height);
+  cvs.width  = Math.round(cw * DPR);
+  cvs.height = Math.round(ch * DPR);
+  SX = cw / T.w;
+  SY = ch / T.h;
+  S  = Math.min(SX, SY);
+  OX = 0;
+  OY = 0;
+}
+window.addEventListener('resize', redimensionner);
+window.addEventListener('orientationchange', ()=>setTimeout(redimensionner,150));
+
+const X = x => (OX + x * SX) * DPR;     // conversion jeu -> écran
+const Y = y => (OY + y * SY) * DPR;
+const L = v => v * S * DPR;             // longueur (joueurs/ballon : isotrope)
+const LY = v => v * SY * DPR;           // longueur verticale (terrain)
+
+/* =========================================================
+   2. ÉTAT DU JEU  —  3 contre 3 (+ 1 gardien chacun)
+   ========================================================= */
+const R_JOUEUR = 4.0;
+const R_BALLE  = 1.7;
+
+const DUREE_MATCH = 5 * 60;     // 5 minutes, en secondes
+
+// phases : 'match' | 'tab' (tirs au but)
+const jeu = {
+  enCours:false,
+  phase:'match',
+  butsFr:0,
+  butsAr:0,
+  gele:0,
+  temps:0,
+  secondes:DUREE_MATCH,
+  _tick:0,
+};
+
+// Nom personnalisable du joueur principal
+let NOM_JAD = (localStorage.getItem('nomJad') || 'JAD').toUpperCase().slice(0,10);
+
+/* --- ÉQUIPE DE FRANCE : 3 joueurs de champ.
+       Le n°10 est "Jad" (nom personnalisable). --- */
+const france = [
+  { x:50, y:104, vx:0, vy:0, vitesse:0.62, num:'10', poste:'avant',  base:{x:50,y:104} },
+  { x:30, y:118, vx:0, vy:0, vitesse:0.55, num:'7',  poste:'gauche', base:{x:30,y:118} },
+  { x:70, y:118, vx:0, vy:0, vitesse:0.55, num:'8',  poste:'droite', base:{x:70,y:118} },
+];
+france.forEach(j=>{ j.aLaBalle=false; j.celebre=0; j.cooldown=0; j.attendPasse=0; j.garde=0; j.equipe='fr'; });
+
+/* --- ARGENTINE : 3 joueurs de champ --- */
+const argentine = [
+  { x:50, y:56, vx:0, vy:0, vitesse:0.44, num:'2', poste:'avant',  base:{x:50,y:56} },
+  { x:32, y:42, vx:0, vy:0, vitesse:0.42, num:'3', poste:'gauche', base:{x:32,y:42} },
+  { x:68, y:42, vx:0, vy:0, vitesse:0.42, num:'4', poste:'droite', base:{x:68,y:42} },
+];
+argentine.forEach(j=>{ j.aLaBalle=false; j.celebre=0; j.cooldown=0; j.attendPasse=0; j.garde=0; j.equipe='ar'; });
+
+// Le joueur que TU contrôles (index dans france) — bouton pour changer
+let actif = 0;
+const jad = () => france[actif];          // raccourci : le joueur contrôlé
+
+// Le joueur nommé (toujours le n°10, index 0)
+const LE_NOMME = 0;
+
+/* --- GARDIENS : ils restent DEVANT leur cage et PLONGENT --- */
+function nouveauGardien(y, sens){
+  return {
+    x:50, y, vx:0, vy:0,
+    yLigne:y,
+    sens,
+    vitesse:0.24,       // lent : on peut le prendre de vitesse sur un tir croise
+    reflexe:0,          // délai avant de réagir (il n'est pas parfait)
+    plonge:0,
+    plongeDir:0,
+    aLaBalle:0,
+    cooldown:0,
+  };
+}
+const gkAr = nouveauGardien(6,       +1);   // gardien argentin : juste devant la cage du haut
+const gkFr = nouveauGardien(T.h - 6, -1);   // gardien français : juste devant la cage du bas
+
+// Le ballon
+const balle = { x:50, y:80, vx:0, vy:0, tenuPar:null, gelCol:0, rot:0 };
+
+/* --- TIRS AU BUT --- */
+const tab = {
+  actif:false,
+  tour:0,              // 0..9 (5 tirs chacun)
+  qui:'fr',            // qui tire
+  fr:[], ar:[],        // 'but' | 'rate'
+  attente:false,       // on attend que le joueur tire
+  fini:false,
+};
+
+let particules = [];
+let NB_PASSES = 0;
+
+/* =========================================================
+   3. ENTRÉES (clavier + tactile)
+   ========================================================= */
+const entree = { hx:0, hy:0 };
+const touches = {};
+
+document.addEventListener('keydown', e=>{
+  if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key)) e.preventDefault();
+  if(touches[e.code]) return;
+  touches[e.code] = true;
+  if(e.code==='KeyA')     actionPrendre();
+  if(e.code==='Space')    debutCharge();
+  if(e.code==='KeyC' || e.code==='ShiftLeft') changerJoueur();
+});
+document.addEventListener('keyup', e=>{
+  touches[e.code] = false;
+  if(e.code==='Space') finCharge();
+});
+function clavierVersVecteur(){
+  let x=0,y=0;
+  if(touches['ArrowLeft'] ||touches['KeyQ']) x-=1;
+  if(touches['ArrowRight']||touches['KeyD']) x+=1;
+  if(touches['ArrowUp']   ||touches['KeyZ']||touches['KeyW']) y-=1;
+  if(touches['ArrowDown'] ||touches['KeyS']) y+=1;
+  return {x,y};
+}
+
+// --- Joystick tactile ---
+const stick = document.getElementById('stick');
+const pouce = document.getElementById('pouce');
+let stickId = null;
+const RAYON_STICK = 38;
+
+function majPouce(dx,dy){
+  pouce.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+}
+function stickDebut(e){
+  const t = e.changedTouches ? e.changedTouches[0] : e;
+  stickId = t.identifier !== undefined ? t.identifier : 'souris';
+  stickBouge(e);
+}
+function stickBouge(e){
+  if(stickId===null) return;
+  const t = e.changedTouches
+    ? [...e.changedTouches].find(t=>t.identifier===stickId)
+    : e;
+  if(!t) return;
+  const r = stick.getBoundingClientRect();
+  let dx = t.clientX - (r.left + r.width/2);
+  let dy = t.clientY - (r.top  + r.height/2);
+  const d = Math.hypot(dx,dy) || 1;
+  const lim = Math.min(d, RAYON_STICK);
+  dx = dx/d*lim; dy = dy/d*lim;
+  majPouce(dx,dy);
+  entree.hx = dx/RAYON_STICK;
+  entree.hy = dy/RAYON_STICK;
+}
+function stickFin(){
+  stickId = null;
+  majPouce(0,0);
+  entree.hx = 0; entree.hy = 0;
+}
+stick.addEventListener('touchstart', e=>{e.preventDefault();stickDebut(e);}, {passive:false});
+stick.addEventListener('touchmove',  e=>{e.preventDefault();stickBouge(e);}, {passive:false});
+stick.addEventListener('touchend',   e=>{e.preventDefault();stickFin();},    {passive:false});
+stick.addEventListener('touchcancel',e=>{stickFin();});
+stick.addEventListener('mousedown', e=>{e.preventDefault();stickDebut(e);});
+window.addEventListener('mousemove', e=>{ if(stickId!==null) stickBouge(e); });
+window.addEventListener('mouseup',   ()=>{ if(stickId!==null) stickFin(); });
+
+// --- Boutons ---
+const btnPrendre = document.getElementById('btnPrendre');
+const btnTirer   = document.getElementById('btnTirer');
+const btnChanger = document.getElementById('btnChanger');
+const jauge      = document.getElementById('jauge');
+
+let charge = 0, chargeActive = false;
+const CHARGE_MAX = 30;
+
+/* --- CHANGER DE JOUEUR / FAIRE UNE PASSE ---
+   - Sans le ballon : tu passes au coéquipier le plus proche du ballon.
+   - AVEC le ballon : tu fais une PASSE, et tu prends le receveur. */
+function changerJoueur(){
+  if(!jeu.enCours || jeu.gele>0) return;
+  if(jeu.phase === 'tab') return;
+
+  btnChanger.classList.add('down');
+  setTimeout(()=>btnChanger.classList.remove('down'),110);
+
+  const moi = jad();
+
+  // ---- J'AI LE BALLON -> JE FAIS UNE PASSE ----
+  if(moi.aLaBalle){
+    // le meilleur coéquipier : devant, dégagé
+    let co = chercherPasse(moi, 'fr');
+    // si personne n'est idéalement placé, on prend quand même le plus avancé
+    if(!co){
+      let best=null, meilleur=-Infinity;
+      france.forEach((c,i)=>{
+        if(i === actif) return;
+        const gain = moi.y - c.y;                 // il est devant ?
+        if(gain > meilleur){ meilleur = gain; best = c; }
+      });
+      co = best;
+    }
+    if(co){
+      fairePasse(moi, co, 'fr');
+      // je prends le receveur : je suis le jeu
+      const idx = france.indexOf(co);
+      if(idx >= 0) actif = idx;
+    }
+    return;
+  }
+
+  // ---- JE N'AI PAS LE BALLON -> JE CHANGE DE JOUEUR ----
+  let meilleur = actif, dMin = Infinity;
+  france.forEach((j,i)=>{
+    if(i === actif) return;
+    const d = Math.hypot(balle.x - j.x, balle.y - j.y);
+    if(d < dMin){ dMin = d; meilleur = i; }
+  });
+  if(meilleur !== actif){
+    actif = meilleur;
+    etincelles(jad().x, jad().y, '#FFFFFF', 10);
+  }
+}
+btnChanger.addEventListener('touchstart', e=>{e.preventDefault();changerJoueur();}, {passive:false});
+btnChanger.addEventListener('mousedown',  e=>{e.preventDefault();changerJoueur();});
+
+function actionPrendre(){
+  if(!jeu.enCours || jeu.gele>0) return;
+  btnPrendre.classList.add('down');
+  setTimeout(()=>btnPrendre.classList.remove('down'),110);
+  const j = jad();
+  if(j.aLaBalle) return;
+  // on ne peut pas prendre au gardien qui tient le ballon
+  if(balle.tenuPar === 'gkAr' || balle.tenuPar === 'gkFr') return;
+  const d = Math.hypot(balle.x - j.x, balle.y - j.y);
+  if(d < R_JOUEUR + R_BALLE + 5.5){
+    // si un adverse l'avait, on lui prend
+    [...argentine].forEach(a=>{ a.aLaBalle = false; });
+    france.forEach(f=>{ f.aLaBalle = false; });
+    j.aLaBalle = true;
+    j.garde = 0;
+    balle.tenuPar = 'fr';
+    balle.vx = balle.vy = 0;
+    balle.gelCol = 20;
+    etincelles(balle.x, balle.y, '#FFFFFF', 8);
+  }
+}
+function debutCharge(){
+  if(!jeu.enCours || jeu.gele>0) return;
+  if(!jad().aLaBalle && jeu.phase!=='tab') return;
+  chargeActive = true;
+  charge = 0;
+  btnTirer.classList.add('down');
+}
+function finCharge(){
+  btnTirer.classList.remove('down');
+  if(!chargeActive) return;
+  chargeActive = false;
+  tirer(charge / CHARGE_MAX);
+  charge = 0;
+  jauge.style.height = '0%';
+}
+function tirer(p){
+  const j = jad();
+  if(!j.aLaBalle) return;
+  const puissance = 1.5 + p * 2.0;
+  let dx = j.dirX, dy = j.dirY;
+  if(Math.hypot(dx||0,dy||0) < .15){ dx = 0; dy = -1; }
+  const n = Math.hypot(dx,dy);
+  j.aLaBalle = false;
+  balle.tenuPar = null;
+  balle.x = j.x + (dx/n) * (R_JOUEUR + R_BALLE + .4);
+  balle.y = j.y + (dy/n) * (R_JOUEUR + R_BALLE + .4);
+  balle.vx = (dx/n) * puissance;
+  balle.vy = (dy/n) * puissance;
+  balle.gelCol = 8;
+  etincelles(balle.x, balle.y, '#F2B705', 10);
+}
+
+btnPrendre.addEventListener('touchstart', e=>{e.preventDefault();actionPrendre();}, {passive:false});
+btnPrendre.addEventListener('mousedown',  e=>{e.preventDefault();actionPrendre();});
+btnTirer.addEventListener('touchstart', e=>{e.preventDefault();debutCharge();}, {passive:false});
+btnTirer.addEventListener('touchend',   e=>{e.preventDefault();finCharge();},  {passive:false});
+btnTirer.addEventListener('touchcancel',e=>{finCharge();});
+btnTirer.addEventListener('mousedown',  e=>{e.preventDefault();debutCharge();});
+window.addEventListener('mouseup', ()=>{ if(chargeActive) finCharge(); });
+
+/* =========================================================
+   4. LOGIQUE DE JEU
+   ========================================================= */
+function dansLesCages(x){
+  return x > (T.w-BUT.largeur)/2 && x < (T.w+BUT.largeur)/2;
+}
+
+function etincelles(x,y,couleur,n){
+  for(let i=0;i<n;i++){
+    const a = Math.random()*Math.PI*2;
+    const v = .4 + Math.random()*1.4;
+    particules.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,vie:1,couleur});
+  }
+}
+
+/* Petit bandeau discret en haut : ne cache pas le terrain.
+   À utiliser pour tout ce qui arrive souvent (AÏE, ARRÊT, PASSE...). */
+const elFlash = document.getElementById('flash');
+let flashTimer = null;
+function flash(txt){
+  elFlash.textContent = txt;
+  elFlash.classList.remove('show');
+  void elFlash.offsetWidth;
+  elFlash.classList.add('show');
+}
+
+const annonce   = document.getElementById('annonce');
+const annGros   = annonce.querySelector('.gros');
+const annPetit  = annonce.querySelector('.petit');
+function crier(gros, petit, couleur){
+  annGros.textContent = gros;
+  annPetit.textContent = petit || '';
+  annGros.style.background = couleur || '#F2B705';
+  annGros.style.color = '#0E1B2A';
+  annonce.classList.remove('show');
+  void annonce.offsetWidth;
+  annonce.classList.add('show');
+}
+
+function butFrance(){
+  jeu.butsFr++;
+  majScore();
+  crier('BUT !!!', `ALLEZ ${NOM_JAD} !`, '#F2B705');
+  france.forEach(j=>j.celebre = 90);
+  for(let k=0;k<26;k++) etincelles(balle.x, balle.y, k%2?'#FFFFFF':'#0B4FA8', 1);
+  jeu.gele = 80;
+  if(jeu.butsFr >= 5 && jeu.phase === 'match'){
+    setTimeout(gagner, 1300);
+    jeu.enCours = false;
+  }
+}
+function butArgentine(){
+  jeu.butsAr++;
+  majScore();
+  crier('OH NON !','L\'ARGENTINE A MARQUÉ', '#6EC6E8');
+  for(let k=0;k<16;k++) etincelles(balle.x, balle.y, '#6EC6E8', 1);
+  jeu.gele = 80;
+}
+
+function majScore(){
+  document.getElementById('scoreFr').textContent = jeu.butsFr;
+  document.getElementById('scoreAr').textContent = jeu.butsAr;
+  [...document.querySelectorAll('.etoile')].forEach((e,i)=>{
+    e.classList.toggle('on', i < jeu.butsFr);
+  });
+}
+
+function majChrono(){
+  const el = document.getElementById('chrono');
+  if(jeu.phase === 'tab'){ el.textContent = 'TIRS AU BUT'; return; }
+  const s = Math.max(0, Math.ceil(jeu.secondes));
+  const m = Math.floor(s/60);
+  const r = s % 60;
+  el.textContent = `${m}:${String(r).padStart(2,'0')}`;
+  el.classList.toggle('urgent', s <= 30);
+}
+
+function engagement(){
+  balle.x = 50; balle.y = 80;
+  balle.vx = balle.vy = 0;
+  balle.tenuPar = null;
+  balle.gelCol = 0;
+  france.forEach(j=>{
+    j.x = j.base.x; j.y = j.base.y;
+    j.vx = j.vy = 0; j.aLaBalle = false; j.cooldown = 20; j.attendPasse = 0; j.garde = 0;
+  });
+  argentine.forEach(j=>{
+    j.x = j.base.x; j.y = j.base.y;
+    j.vx = j.vy = 0; j.aLaBalle = false; j.cooldown = 30; j.attendPasse = 0; j.garde = 0;
+  });
+  [gkAr,gkFr].forEach(gk=>{
+    gk.x = 50; gk.y = gk.yLigne;
+    gk.plonge = 0; gk.aLaBalle = 0; gk.cooldown = 0;
+  });
+  actif = 0;   // on reprend avec le n°10
+}
+
+/* ---------- LE GARDIEN : il reste DEVANT sa cage et PLONGE ---------- */
+function majGardien(gk){
+  if(gk.cooldown > 0) gk.cooldown--;
+
+  // Il tient le ballon : il le garde un instant, puis dégage
+  if(gk.aLaBalle > 0){
+    gk.aLaBalle--;
+    balle.vx = balle.vy = 0;      // le ballon est bloqué dans ses gants
+    if(gk.aLaBalle === 0){
+      balle.tenuPar = null;
+      balle.vx = (Math.random()-.5) * 1.2;
+      balle.vy = gk.sens * 2.6;   // il dégage vers l'avant
+      balle.gelCol = 25;
+      gk.cooldown = 30;
+      etincelles(balle.x, balle.y, '#FFFFFF', 12);
+    }
+    return;
+  }
+
+  // --- PLONGEON en cours ---
+  if(gk.plonge > 0){
+    gk.plonge--;
+    // détente courte : il s'étire d'environ 8 unités, pas plus
+    const force = gk.plonge > 20 ? 1.3 : 0.15;
+    gk.x += gk.plongeDir * force;
+    const bord = (T.w - BUT.largeur)/2 - 1;
+    gk.x = Math.max(bord, Math.min(T.w - bord, gk.x));
+    if(balle.gelCol === 0 && balle.tenuPar === null){
+      if(contactGardien(gk)) arret(gk);
+    }
+    return;
+  }
+
+  // --- POSITION : SUR SA LIGNE, mais il ne suit le ballon QUE FAIBLEMENT.
+  //     C'est ce qui rend le jeu jouable : s'il collait au ballon, il boucherait
+  //     toute la cage et un enfant ne marquerait jamais. ---
+  const suivi = 50 + (balle.x - 50) * 0.22;          // suivi faible (22%)
+  const cible = Math.max(45, Math.min(55, suivi));   // il reste proche du centre
+  const ecart = cible - gk.x;
+  gk.x += Math.sign(ecart) * Math.min(gk.vitesse, Math.abs(ecart));
+  // il reste sur sa ligne de but
+  gk.y += (gk.yLigne - gk.y) * .12;
+
+  // --- DÉCLENCHER UN PLONGEON (spectaculaire, mais pas infaillible) ---
+  const vaVersLaCage = (gk.sens > 0) ? (balle.vy < -0.5) : (balle.vy > 0.5);
+  const distY = Math.abs(balle.y - gk.y);
+
+  if(gk.cooldown === 0 && balle.tenuPar === null && vaVersLaCage && distY < 30 && distY > 3){
+    gk.reflexe++;
+    if(gk.reflexe < 10) return;      // temps de réaction : il hésite
+
+    const t = distY / Math.max(.1, Math.abs(balle.vy));
+    const xImpact = balle.x + balle.vx * t;
+    const cadre = Math.abs(xImpact - 50) < BUT.largeur/2 + 4;
+
+    if(cadre && distY < 22){
+      // IL SE TROMPE SOUVENT DE CÔTÉ (comme un vrai gardien !)
+      const seTrompe = Math.random() < 0.45;
+      let decalage = xImpact - gk.x;
+      if(Math.abs(decalage) < 1) decalage = (Math.random()-.5);
+      gk.plonge = 26;
+      gk.plongeDir = Math.sign(decalage) * (seTrompe ? -1 : 1);
+      gk.cooldown = 60;
+      gk.reflexe = 0;
+    }
+  } else {
+    gk.reflexe = 0;
+  }
+
+  // --- ARRÊT au contact ---
+  if(balle.gelCol === 0 && balle.tenuPar === null){
+    if(contactGardien(gk)) arret(gk);
+  }
+}
+
+/* Contact gardien/ballon.
+   RÈGLE IMPORTANTE : le gardien ne peut PAS attraper un ballon qui l'a déjà
+   dépassé (sinon il "aspire" le ballon en arrière et devient imbattable). */
+function contactGardien(gk){
+  // le ballon a-t-il déjà franchi le gardien, en direction du but ?
+  // gk.sens = +1 => son but est en haut (y petit) : le ballon l'a dépassé si balle.y < gk.y
+  const depasse = (gk.sens > 0) ? (balle.y < gk.y - 0.5) : (balle.y > gk.y + 0.5);
+  if(depasse) return false;                 // trop tard, il est battu !
+
+  const rayon = R_BALLE + 1.8;              // les mains, pas tout le corps
+  const px = balle.x - balle.vx;
+  const py = balle.y - balle.vy;
+  const dx = balle.x - px, dy = balle.y - py;
+  const len2 = dx*dx + dy*dy;
+  let t = 0;
+  if(len2 > 0){
+    t = ((gk.x - px)*dx + (gk.y - py)*dy) / len2;
+    t = Math.max(0, Math.min(1, t));
+  }
+  const cx = px + dx*t, cy = py + dy*t;
+  return Math.hypot(gk.x - cx, gk.y - cy) < rayon;
+}
+
+function arret(gk){
+  // il capte le ballon LÀ OÙ IL EST (on ne le téléporte pas vers le gardien)
+  balle.tenuPar = (gk === gkAr) ? 'gkAr' : 'gkFr';
+  balle.vx = balle.vy = 0;
+  gk.aLaBalle = 40;
+  gk.plonge = Math.max(gk.plonge, 10);
+  france.forEach(j=>j.aLaBalle=false);
+  argentine.forEach(j=>j.aLaBalle=false);
+  etincelles(balle.x, balle.y, gk===gkAr ? '#6EC6E8' : '#FFFFFF', 14);
+  if(gk === gkAr) flash('🧤 Le gardien a arrêté le tir !');
+  else            flash('🧤 Notre gardien sauve tout !');
+}
+
+/* ---------- IA d'un joueur (coéquipier ou adversaire) ---------- */
+/* ---------- QUI VA AU BALLON ? ----------
+   UN SEUL joueur par équipe court après le ballon : le plus proche.
+   Les autres se placent en soutien, écartés, pour recevoir une passe.
+   (Sans ça, les 3 joueurs se collent tous au ballon en même temps.) */
+function chasseurDe(equipe){
+  const eq = (equipe === 'fr') ? france : argentine;
+  let best = null, dMin = Infinity;
+  eq.forEach((j,i)=>{
+    // en France, le joueur que TU contrôles n'est jamais "chasseur" automatique
+    if(equipe === 'fr' && i === actif) return;
+    const d = Math.hypot(balle.x - j.x, balle.y - j.y);
+    if(d < dMin){ dMin = d; best = j; }
+  });
+  return best;
+}
+
+/* Cherche un coéquipier bien placé pour une passe.
+   Bon receveur = devant (vers le but adverse), pas trop loin, et dégagé. */
+function chercherPasse(j, equipe){
+  const eq = (equipe === 'fr') ? france : argentine;
+  const adv = (equipe === 'fr') ? argentine : france;
+  const versLeHaut = (equipe === 'fr');
+  let best = null, meilleurScore = -Infinity;
+
+  eq.forEach(co=>{
+    if(co === j) return;
+    const dx = co.x - j.x, dy = co.y - j.y;
+    const dist = Math.hypot(dx,dy);
+    if(dist < 10 || dist > 70) return;          // ni trop près, ni trop loin
+
+    // gain = est-il plus proche du but adverse que moi ?
+    const gain = versLeHaut ? (j.y - co.y) : (co.y - j.y);
+    // On accepte les passes EN AVANT, LATÉRALES, et même en léger retrait
+    // (au foot on fait souvent une passe en retrait pour ressortir le ballon).
+    if(gain < -32) return;                       // on refuse seulement les grosses passes arrière
+
+    // y a-t-il un adversaire PILE sur la trajectoire de la passe ?
+    let bloque = false;
+    adv.forEach(a=>{
+      const t = Math.max(0, Math.min(1, ((a.x-j.x)*dx + (a.y-j.y)*dy) / (dist*dist)));
+      const px = j.x + dx*t, py = j.y + dy*t;
+      // couloir étroit : il faut vraiment qu'il soit sur le chemin
+      if(Math.hypot(a.x-px, a.y-py) < R_JOUEUR - 0.5) bloque = true;
+    });
+    if(bloque) return;
+
+    // score : on préfère celui qui fait avancer le jeu, et qui n'est pas trop loin
+    const score = gain + 40 - dist*0.25;
+    if(score > meilleurScore){ meilleurScore = score; best = co; }
+  });
+  return best;
+}
+
+/* Exécute une passe : le ballon part vers le coéquipier */
+function fairePasse(de, vers, equipe){
+  const dx = vers.x - de.x, dy = vers.y - de.y;
+  const dist = Math.hypot(dx,dy) || 1;
+  NB_PASSES++;
+  de.aLaBalle = false;
+  de.garde = 0;
+  balle.tenuPar = null;
+  balle.x = de.x + dx/dist * (R_JOUEUR + R_BALLE + .3);
+  balle.y = de.y + dy/dist * (R_JOUEUR + R_BALLE + .3);
+  // la passe est dosée : assez forte pour arriver, pas trop pour être contrôlable
+  const force = Math.min(2.3, 0.9 + dist * 0.035);
+  balle.vx = dx/dist * force;
+  balle.vy = dy/dist * force;
+  balle.gelCol = 10;
+  de.cooldown = 30;
+  vers.attendPasse = 45;          // il sait qu'il va la recevoir
+  etincelles(balle.x, balle.y, equipe==='fr' ? '#FFFFFF' : '#6EC6E8', 6);
+  if(equipe === 'fr') flash('⚽ Passe pour le n°' + vers.num + ' !');
+}
+
+/* ---------- IA d'un joueur (coéquipier ou adversaire) ---------- */
+function majIA(j, equipe){
+  if(j.cooldown > 0) j.cooldown--;
+  if(j.attendPasse > 0) j.attendPasse--;
+
+  const versLeHaut = (equipe === 'fr');
+  const butAdverse = versLeHaut ? 0 : T.h;
+
+  const mesAdv    = versLeHaut ? argentine : france;
+  const porteurAdv = mesAdv.find(a=>a.aLaBalle);
+  const chasseur   = chasseurDe(equipe);
+
+  let cx, cy;
+
+  if(j.aLaBalle){
+    // ---- IL A LE BALLON ----
+    j.garde = (j.garde || 0) + 1;          // depuis combien de frames il l'a
+    const dBut = Math.abs(j.y - butAdverse);
+
+    // 1) assez près du but -> il TIRE
+    if(dBut < 36 && j.cooldown === 0){
+      const vise = 50 + (Math.random()-.5) * (BUT.largeur*.6);
+      const dx = vise - j.x, dy = butAdverse - j.y;
+      const n = Math.hypot(dx,dy) || 1;
+      j.aLaBalle = false;
+      j.garde = 0;
+      balle.tenuPar = null;
+      balle.vx = dx/n * 2.7;
+      balle.vy = dy/n * 2.7;
+      balle.gelCol = 8;
+      j.cooldown = 40;
+      etincelles(balle.x, balle.y, '#F2B705', 8);
+      return;
+    }
+
+    // 2) il CHERCHE UNE PASSE : sous pression, ou régulièrement pour faire circuler le ballon
+    const presse = mesAdv.some(a=>Math.hypot(a.x-j.x, a.y-j.y) < R_JOUEUR*3.5);
+    if(j.cooldown === 0 && j.garde > 12 && (presse || j.garde > 30)){
+      const co = chercherPasse(j, equipe);
+      if(co){ j.garde = 0; fairePasse(j, co, equipe); return; }
+    }
+
+    // 3) sinon il avance vers le but
+    cx = 50 + (j.x - 50) * .45;
+    cy = butAdverse + (versLeHaut ? 14 : -14);
+
+  } else if(j === chasseur){
+    // ---- IL EST LE SEUL À ALLER AU BALLON ----
+    if(porteurAdv){ cx = porteurAdv.x; cy = porteurAdv.y; }
+    else          { cx = balle.x;      cy = balle.y; }
+
+  } else {
+    // ---- LES AUTRES : ILS SE DÉMARQUENT (ils ne courent PAS au ballon) ----
+    const porteurAmi = (versLeHaut ? france : argentine).find(a=>a.aLaBalle)
+                    || (versLeHaut && france[actif].aLaBalle ? france[actif] : null);
+
+    if(porteurAmi){
+      // un coéquipier a le ballon : on MONTE devant lui, écarté sur le côté,
+      // pour lui offrir une solution de passe.
+      const cote = (j.base.x < 50) ? -1 : 1;
+      cx = 50 + cote * 20 + Math.sin(jeu.temps*.015 + j.base.x)*4;
+      // DEVANT le porteur (vers le but adverse), pas derrière !
+      cy = porteurAmi.y + (versLeHaut ? -20 : 20);
+      cy = versLeHaut ? Math.max(16, cy) : Math.min(T.h-16, cy);
+    } else {
+      // personne n'a le ballon : on couvre sa zone, un peu vers le ballon
+      cx = j.base.x + (balle.x - j.base.x) * .3;
+      cy = j.base.y + (balle.y - j.base.y) * .35;
+    }
+  }
+
+  cx = Math.max(6, Math.min(T.w-6, cx));
+  cy = Math.max(10, Math.min(T.h-10, cy));
+
+  // déplacement
+  let dx = cx - j.x, dy = cy - j.y;
+  const dist = Math.hypot(dx,dy) || 1;
+  // s'il est déjà bien placé, il ne gigote pas
+  const v = (dist < 3) ? 0 : j.vitesse * (j.cooldown>0 ? .5 : 1) * (j.aLaBalle ? .85 : 1);
+  j.vx += ((dx/dist)*v - j.vx) * .12;
+  j.vy += ((dy/dist)*v - j.vy) * .12;
+  j.x += j.vx;
+  j.y += j.vy;
+  j.x = Math.max(R_JOUEUR, Math.min(T.w-R_JOUEUR, j.x));
+  j.y = Math.max(R_JOUEUR, Math.min(T.h-R_JOUEUR, j.y));
+  j.dirX = j.vx; j.dirY = j.vy;
+
+  // le ballon suit le porteur
+  if(j.aLaBalle){
+    const n = Math.hypot(j.dirX,j.dirY) || 1;
+    balle.x = j.x + j.dirX/n * (R_JOUEUR + R_BALLE - .2);
+    balle.y = j.y + j.dirY/n * (R_JOUEUR + R_BALLE - .2);
+    balle.vx = balle.vy = 0;
+  }
+
+  // ramasser le ballon libre (le receveur d'une passe le contrôle plus facilement)
+  if(!j.aLaBalle && balle.tenuPar === null && balle.gelCol === 0 && j.cooldown === 0){
+    const portee = R_JOUEUR + R_BALLE + (j.attendPasse > 0 ? 2.5 : 1.2);
+    if(Math.hypot(balle.x - j.x, balle.y - j.y) < portee){
+      france.forEach(f=>f.aLaBalle=false);
+      argentine.forEach(a=>a.aLaBalle=false);
+      j.aLaBalle = true;
+      j.garde = 0;
+      balle.tenuPar = equipe;
+      j.attendPasse = 0;
+    }
+  }
+
+  // TACLE : voler le ballon au porteur adverse
+  // MAIS : on ne peut pas lui prendre tout de suite après qu'il l'a reçu.
+  // (sinon le ballon fait des allers-retours sans fin et personne ne peut faire de passe)
+  if(porteurAdv && j.cooldown === 0 && balle.gelCol === 0 && (porteurAdv.garde||0) > 22){
+    if(Math.hypot(porteurAdv.x - j.x, porteurAdv.y - j.y) < R_JOUEUR*2 + .6){
+      porteurAdv.aLaBalle = false;
+      porteurAdv.garde = 0;
+      j.aLaBalle = true;
+      j.garde = 0;
+      balle.tenuPar = equipe;
+      balle.gelCol = 18;
+      j.cooldown = 60;
+      porteurAdv.cooldown = 45;
+      etincelles(porteurAdv.x, porteurAdv.y, versLeHaut?'#0B4FA8':'#6EC6E8', 12);
+      if(equipe === 'ar') flash('⚡ L\'Argentine a pris le ballon');
+    }
+  }
+}
+
+/* ---------- TIRS AU BUT ---------- */
+function lancerTAB(){
+  jeu.phase = 'tab';
+  tab.actif = true;
+  tab.tour = 0;
+  tab.fr = []; tab.ar = [];
+  tab.fini = false;
+  majChrono();
+  montrerBanderole();          // la banderole "TIRS AU BUT"
+}
+
+function prepareTirAuBut(){
+  // place le tireur au point de penalty, face au gardien
+  const cotFr = (tab.qui === 'fr');
+  balle.tenuPar = null;
+  balle.vx = balle.vy = 0;
+  balle.gelCol = 0;
+  if(cotFr){
+    // France tire vers le but du haut
+    france[0].x = 50; france[0].y = 26;
+    france[0].vx = france[0].vy = 0;
+    france[0].aLaBalle = true;
+    france[0].dirX = 0; france[0].dirY = -1;
+    balle.tenuPar = 'fr';
+    actif = 0;
+    gkAr.x = 50; gkAr.y = gkAr.yLigne + 3; gkAr.plonge=0; gkAr.aLaBalle=0; gkAr.cooldown=0;
+    crier('À TOI !', `${NOM_JAD}, VISE BIEN !`, '#F2B705');
+  } else {
+    // Argentine tire vers notre but : gardien = nous ? non, l'ordi tire, notre gardien arrête tout seul
+    argentine[0].x = 50; argentine[0].y = T.h - 26;
+    argentine[0].vx = argentine[0].vy = 0;
+    argentine[0].aLaBalle = true;
+    argentine[0].dirX = 0; argentine[0].dirY = 1;
+    balle.tenuPar = 'ar';
+    gkFr.x = 50; gkFr.y = gkFr.yLigne - 3; gkFr.plonge=0; gkFr.aLaBalle=0; gkFr.cooldown=0;
+    crier('AU TOUR DE L\'ARGENTINE', 'CROISE LES DOIGTS !', '#6EC6E8');
+    // l'ordi tire tout seul après un délai
+    setTimeout(()=>{
+      if(!tab.actif || jeu.gele>0) return;
+      const vise = 50 + (Math.random()-.5) * (BUT.largeur*0.8);
+      const dx = vise - argentine[0].x;
+      const dy = T.h - argentine[0].y;
+      const n = Math.hypot(dx,dy)||1;
+      argentine[0].aLaBalle = false;
+      balle.tenuPar = null;
+      balle.vx = dx/n * 2.9;
+      balle.vy = dy/n * 2.9;
+      balle.gelCol = 6;
+    }, 1100);
+  }
+  tab.attente = true;
+}
+
+function resultatTAB(marque){
+  if(!tab.attente) return;
+  tab.attente = false;
+  if(tab.qui === 'fr'){
+    tab.fr.push(marque ? 'but' : 'rate');
+    if(marque){ jeu.butsFr++; crier('BUT !!!', 'QUEL SANG-FROID !', '#F2B705'); }
+    else      { crier('RATÉ...', 'CE N\'EST PAS GRAVE', '#E03131'); }
+  } else {
+    tab.ar.push(marque ? 'but' : 'rate');
+    if(marque){ jeu.butsAr++; crier('BUT POUR EUX', '', '#6EC6E8'); }
+    else      { crier('ARRÊTÉ !', 'SUPER GARDIEN !', '#22C55E'); }
+  }
+  majScore();
+  majPanneauTAB();
+  jeu.gele = 70;
+  tab.tour++;
+}
+
+function suiteTAB(){
+  // fin des tirs au but ?
+  const nFr = tab.fr.length, nAr = tab.ar.length;
+  const bFr = tab.fr.filter(x=>x==='but').length;
+  const bAr = tab.ar.filter(x=>x==='but').length;
+
+  if(nFr >= 5 && nAr >= 5 && bFr !== bAr){ finTAB(bFr > bAr); return; }
+  if(nFr >= 5 && nAr >= 5 && bFr === bAr){
+    // mort subite : on continue par paires
+    if(nFr === nAr && nFr > 5){
+      const dFr = tab.fr[nFr-1] === 'but', dAr = tab.ar[nAr-1] === 'but';
+      if(dFr !== dAr){ finTAB(dFr); return; }
+    }
+  }
+  // qui tire ensuite ? on alterne
+  tab.qui = (tab.fr.length <= tab.ar.length) ? 'fr' : 'ar';
+  prepareTirAuBut();
+}
+
+function finTAB(gagne){
+  tab.actif = false;
+  tab.fini = true;
+  jeu.enCours = false;
+  if(gagne){
+    setTimeout(gagner, 900);
+  } else {
+    crier('DOMMAGE !', 'L\'ARGENTINE GAGNE AUX TIRS AU BUT', '#6EC6E8');
+    setTimeout(()=>{
+      document.getElementById('perduScore').textContent =
+        `FRANCE ${jeu.butsFr} — ${jeu.butsAr} ARGENTINE`;
+      document.getElementById('rejouerPerdu').classList.add('on');
+    }, 1400);
+  }
+}
+
+/* --- Mise à jour d'une frame --- */
+function majJeu(){
+  jeu.temps++;
+
+  if(jeu.gele > 0){
+    jeu.gele--;
+    if(jeu.gele === 0 && jeu.enCours){
+      if(jeu.phase === 'tab') suiteTAB();
+      else engagement();
+    }
+    majParticules();
+    return;
+  }
+  if(!jeu.enCours){ majParticules(); return; }
+
+  // ---------- CHRONO (uniquement en phase match) ----------
+  if(jeu.phase === 'match'){
+    jeu._tick++;
+    if(jeu._tick >= 60){          // 60 frames = 1 seconde
+      jeu._tick = 0;
+      jeu.secondes--;
+      majChrono();
+      if(jeu.secondes <= 0){
+        // temps écoulé
+        if(jeu.butsFr === jeu.butsAr){
+          lancerTAB();            // ÉGALITÉ -> TIRS AU BUT
+          return;
+        } else if(jeu.butsFr > jeu.butsAr){
+          jeu.enCours = false;
+          setTimeout(gagner, 800);
+          return;
+        } else {
+          jeu.enCours = false;
+          crier('FIN DU MATCH', 'L\'ARGENTINE A GAGNÉ', '#6EC6E8');
+          setTimeout(()=>{
+            document.getElementById('perduScore').textContent =
+              `FRANCE ${jeu.butsFr} — ${jeu.butsAr} ARGENTINE`;
+            document.getElementById('rejouerPerdu').classList.add('on');
+          }, 1500);
+          return;
+        }
+      }
+    }
+  }
+
+  // --- charge du tir ---
+  if(chargeActive){
+    charge = Math.min(CHARGE_MAX, charge + 1);
+    jauge.style.height = (charge/CHARGE_MAX*100) + '%';
+    if(!jad().aLaBalle){ chargeActive=false; jauge.style.height='0%'; btnTirer.classList.remove('down'); }
+  }
+
+  // ---------- LE JOUEUR QUE TU CONTRÔLES ----------
+  const moi = jad();
+  const k = clavierVersVecteur();
+  let hx = entree.hx + k.x;
+  let hy = entree.hy + k.y;
+  const m = Math.hypot(hx,hy);
+  if(m > 1){ hx/=m; hy/=m; }
+  if(m > .12){ moi.dirX = hx; moi.dirY = hy; }
+  else if(moi.dirX===undefined){ moi.dirX=0; moi.dirY=-1; }
+
+  const vmax = moi.vitesse * (moi.aLaBalle ? .86 : 1);
+  moi.vx += (hx * vmax - moi.vx) * .35;
+  moi.vy += (hy * vmax - moi.vy) * .35;
+  moi.x += moi.vx;
+  moi.y += moi.vy;
+  moi.x = Math.max(R_JOUEUR, Math.min(T.w-R_JOUEUR, moi.x));
+  moi.y = Math.max(R_JOUEUR, Math.min(T.h-R_JOUEUR, moi.y));
+  if(moi.cooldown > 0) moi.cooldown--;
+
+  // ballon collé au joueur contrôlé
+  if(moi.aLaBalle){
+    moi.garde = (moi.garde || 0) + 1;
+    const n = Math.hypot(moi.dirX,moi.dirY) || 1;
+    balle.x = moi.x + moi.dirX/n * (R_JOUEUR + R_BALLE - .2);
+    balle.y = moi.y + moi.dirY/n * (R_JOUEUR + R_BALLE - .2);
+    balle.vx = balle.vy = 0;
+  } else {
+    moi.garde = 0;
+  }
+  // ramassage automatique si on lui roule dessus
+  if(!moi.aLaBalle && balle.tenuPar === null && balle.gelCol === 0){
+    const db = Math.hypot(balle.x - moi.x, balle.y - moi.y);
+    if(db < R_JOUEUR + R_BALLE - .3){
+      france.forEach(f=>f.aLaBalle=false);
+      argentine.forEach(a=>a.aLaBalle=false);
+      moi.aLaBalle = true;
+      moi.garde = 0;
+      balle.tenuPar = 'fr';
+      balle.gelCol = 12;
+    }
+  }
+  france.forEach(j=>{ if(j.celebre>0) j.celebre--; });
+
+  // ---------- LES COÉQUIPIERS (IA) ----------
+  france.forEach((j,i)=>{ if(i !== actif) majIA(j, 'fr'); });
+
+  // ---------- L'ARGENTINE (IA) ----------
+  // pendant les tirs au but, les joueurs de champ ne bougent pas
+  if(jeu.phase !== 'tab'){
+    argentine.forEach(j=>majIA(j, 'ar'));
+  }
+
+  // ---------- GARDIENS ----------
+  majGardien(gkAr);
+  majGardien(gkFr);
+
+  // ---------- PHYSIQUE DU BALLON ----------
+  if(balle.tenuPar === null){
+    balle.x += balle.vx;
+    balle.y += balle.vy;
+    balle.rot += Math.hypot(balle.vx, balle.vy) * .22;
+    balle.vx *= .977;
+    balle.vy *= .977;
+    if(Math.abs(balle.vx)<.008) balle.vx=0;
+    if(Math.abs(balle.vy)<.008) balle.vy=0;
+
+    if(balle.x < R_BALLE){ balle.x = R_BALLE; balle.vx = Math.abs(balle.vx)*.72; }
+    if(balle.x > T.w-R_BALLE){ balle.x = T.w-R_BALLE; balle.vx = -Math.abs(balle.vx)*.72; }
+
+    // --- BUTS ---
+    if(balle.y < R_BALLE + 1){
+      if(dansLesCages(balle.x)){
+        if(jeu.phase === 'tab'){ resultatTAB(true); return; }
+        butFrance(); return;
+      }
+      balle.y = R_BALLE + 1; balle.vy = Math.abs(balle.vy)*.72;
+      if(jeu.phase === 'tab' && tab.attente && tab.qui==='fr'){ resultatTAB(false); return; }
+    }
+    if(balle.y > T.h - R_BALLE - 1){
+      if(dansLesCages(balle.x)){
+        if(jeu.phase === 'tab'){ resultatTAB(true); return; }
+        butArgentine(); return;
+      }
+      balle.y = T.h - R_BALLE - 1; balle.vy = -Math.abs(balle.vy)*.72;
+      if(jeu.phase === 'tab' && tab.attente && tab.qui==='ar'){ resultatTAB(false); return; }
+    }
+  }
+  if(balle.gelCol > 0) balle.gelCol--;
+
+  // pendant les TAB : si le gardien capte, c'est raté
+  if(jeu.phase === 'tab' && tab.attente){
+    if(balle.tenuPar === 'gkAr' && tab.qui === 'fr'){ resultatTAB(false); return; }
+    if(balle.tenuPar === 'gkFr' && tab.qui === 'ar'){ resultatTAB(false); return; }
+    // ballon qui s'arrête = raté
+    if(balle.tenuPar===null && Math.hypot(balle.vx,balle.vy) < .05 && jeu.temps % 4 === 0){
+      const loin = (tab.qui==='fr') ? balle.y > 30 : balle.y < T.h-30;
+      if(loin){ resultatTAB(false); return; }
+    }
+  }
+
+  // les joueurs ne se traversent pas
+  const tous = [...france, ...argentine];
+  for(let a=0;a<tous.length;a++){
+    for(let b=a+1;b<tous.length;b++){
+      const A = tous[a], B = tous[b];
+      const dx = A.x - B.x, dy = A.y - B.y;
+      const dist = Math.hypot(dx,dy);
+      const min = R_JOUEUR*2;
+      if(dist < min && dist > 0){
+        const push = (min - dist)/2;
+        A.x += dx/dist*push;  A.y += dy/dist*push;
+        B.x -= dx/dist*push;  B.y -= dy/dist*push;
+      }
+    }
+  }
+
+  majParticules();
+}
+
+function majParticules(){
+  particules.forEach(p=>{
+    p.x += p.vx; p.y += p.vy;
+    p.vx *= .93; p.vy *= .93;
+    p.vie -= .035;
+  });
+  particules = particules.filter(p=>p.vie > 0);
+}
+
+
+/* =========================================================
+   5. DESSIN
+   ========================================================= */
+function dessinerTerrain(){
+  const g = ctx;
+  // pelouse + bandes tondues
+  g.fillStyle = '#1F7A4C';
+  g.fillRect(0,0,cvs.width,cvs.height);
+  const bandes = 10;
+  for(let i=0;i<bandes;i++){
+    if(i%2===0) continue;
+    g.fillStyle = 'rgba(255,255,255,.045)';
+    g.fillRect(X(0), Y(i*T.h/bandes), X(T.w)-X(0), LY(T.h/bandes));
+  }
+
+  g.strokeStyle = 'rgba(255,255,255,.85)';
+  g.lineWidth = Math.max(1.5, L(.6));
+  g.lineCap = 'round';
+
+  // contour
+  g.strokeRect(X(2), Y(2), X(T.w-2)-X(2), Y(T.h-2)-Y(2));
+  // ligne médiane
+  g.beginPath();
+  g.moveTo(X(2), Y(T.h/2)); g.lineTo(X(T.w-2), Y(T.h/2));
+  g.stroke();
+  // rond central (ellipse, car le terrain est étiré)
+  g.beginPath();
+  g.ellipse(X(50), Y(T.h/2), (X(63)-X(50)), LY(13), 0, 0, Math.PI*2);
+  g.stroke();
+  g.beginPath();
+  g.arc(X(50), Y(T.h/2), L(1.2), 0, Math.PI*2);
+  g.fillStyle = 'rgba(255,255,255,.85)';
+  g.fill();
+
+  // surfaces de réparation
+  const sw = 46, sh = 18;
+  g.strokeRect(X((T.w-sw)/2), Y(2),        X((T.w+sw)/2)-X((T.w-sw)/2), LY(sh));
+  g.strokeRect(X((T.w-sw)/2), Y(T.h-2-sh), X((T.w+sw)/2)-X((T.w-sw)/2), LY(sh));
+  // petites surfaces
+  const pw = 26, ph = 8;
+  g.strokeRect(X((T.w-pw)/2), Y(2),        X((T.w+pw)/2)-X((T.w-pw)/2), LY(ph));
+  g.strokeRect(X((T.w-pw)/2), Y(T.h-2-ph), X((T.w+pw)/2)-X((T.w-pw)/2), LY(ph));
+
+  // points de penalty
+  [ [50,14], [50,T.h-14] ].forEach(([px,py])=>{
+    g.beginPath();
+    g.arc(X(px), Y(py), L(1), 0, Math.PI*2);
+    g.fill();
+  });
+
+  // CAGES
+  dessinerCage(0, true);          // but argentin (haut) = celui qu'on attaque
+  dessinerCage(T.h, false);       // but français (bas)
+}
+
+function dessinerCage(y, haut){
+  const g = ctx;
+  const gx = (T.w - BUT.largeur)/2;
+  const prof = 5;
+  const y0 = haut ? y - prof + 2 : y - 2;
+  const larg = X(gx + BUT.largeur) - X(gx);
+  const haut_ = LY(prof);
+  // filet
+  g.save();
+  g.beginPath();
+  g.rect(X(gx), Y(y0), larg, haut_);
+  g.clip();
+  g.fillStyle = 'rgba(255,255,255,.16)';
+  g.fillRect(X(gx), Y(y0), larg, haut_);
+  g.strokeStyle = 'rgba(255,255,255,.5)';
+  g.lineWidth = 1;
+  for(let i=0;i<=BUT.largeur;i+=2.5){
+    g.beginPath(); g.moveTo(X(gx+i), Y(y0)); g.lineTo(X(gx+i), Y(y0+prof)); g.stroke();
+  }
+  for(let j=0;j<=prof;j+=1.6){
+    g.beginPath(); g.moveTo(X(gx), Y(y0+j)); g.lineTo(X(gx+BUT.largeur), Y(y0+j)); g.stroke();
+  }
+  g.restore();
+  // poteaux
+  g.strokeStyle = '#FFFFFF';
+  g.lineWidth = Math.max(2.5, L(1));
+  g.strokeRect(X(gx), Y(y0), larg, haut_);
+}
+
+// --- Dessin d'un VRAI personnage vu de dessus/3-4 :
+//     jambes qui courent, corps, bras, tête, cheveux ---
+function dessinerJoueur(p, opts){
+  const g = ctx;
+  // unité de dessin : le perso mesure ~R_JOUEUR de large aux épaules
+  const u = L(R_JOUEUR) / 2.6;
+  const cx = X(p.x), cy = Y(p.y);
+
+  // vitesse -> animation de course
+  const vit = Math.hypot(opts.dx||0, opts.dy||0);
+  const court = vit > .06;
+  p._pas = (p._pas || 0) + (court ? .35 : 0);
+  const pas = Math.sin(p._pas);          // -1 .. 1 : balancier des jambes
+  const rebond = court ? Math.abs(Math.sin(p._pas)) * u*.35 : 0;
+
+  // orientation : angle vers lequel il regarde
+  const ang = (vit > .06) ? Math.atan2(opts.dy, opts.dx) : (opts.angDefaut ?? -Math.PI/2);
+
+  g.save();
+  g.translate(cx, cy - rebond);
+
+  // --- OMBRE au sol (reste en bas, ne bouge pas avec le rebond) ---
+  g.save();
+  g.translate(0, rebond);
+  g.beginPath();
+  g.ellipse(0, u*2.6, u*2.2, u*1.0, 0, 0, Math.PI*2);
+  g.fillStyle = 'rgba(0,0,0,.30)';
+  g.fill();
+  g.restore();
+
+  // on tourne le corps dans la direction de course
+  g.rotate(ang + Math.PI/2);     // +90° car le perso est dessiné "vers le haut"
+
+  const ENCRE = '#0E1B2A';
+  const trait = Math.max(1.4, u*.42);
+  g.lineWidth = trait;
+  g.strokeStyle = ENCRE;
+  g.lineJoin = 'round';
+  g.lineCap = 'round';
+
+  // ---------- JAMBES (elles alternent quand il court) ----------
+  const ecartJ = u*.85;
+  [-1, 1].forEach(cote => {
+    const avance = pas * cote * u*1.5;     // une jambe devant, une derrière
+    g.save();
+    // cuisse + mollet
+    g.beginPath();
+    g.moveTo(cote*ecartJ, u*1.0);
+    g.lineTo(cote*ecartJ*0.9, u*2.2 + avance*.35);
+    g.lineWidth = u*.95;
+    g.strokeStyle = opts.short || '#FFFFFF';
+    g.stroke();
+    // peau du mollet
+    g.beginPath();
+    g.moveTo(cote*ecartJ*0.9, u*2.2 + avance*.35);
+    g.lineTo(cote*ecartJ*0.85, u*3.1 + avance*.7);
+    g.lineWidth = u*.7;
+    g.strokeStyle = opts.peau;
+    g.stroke();
+    // chaussure
+    g.beginPath();
+    g.ellipse(cote*ecartJ*0.85, u*3.4 + avance*.75, u*.55, u*.4, 0, 0, Math.PI*2);
+    g.fillStyle = opts.crampons || '#111';
+    g.fill();
+    g.lineWidth = Math.max(1, u*.22);
+    g.strokeStyle = ENCRE;
+    g.stroke();
+    g.restore();
+  });
+
+  // ---------- BRAS (balancent à l'inverse des jambes) ----------
+  const ecartB = u*1.75;
+  [-1, 1].forEach(cote => {
+    const balance = -pas * cote * u*1.1;
+    g.save();
+    g.beginPath();
+    g.moveTo(cote*ecartB*.75, -u*.35);
+    g.quadraticCurveTo(
+      cote*ecartB*1.15, u*.5 + balance*.4,
+      cote*ecartB*1.05, u*1.5 + balance
+    );
+    g.lineWidth = u*.72;
+    g.strokeStyle = opts.peau;
+    g.stroke();
+    // manche du maillot
+    g.beginPath();
+    g.moveTo(cote*ecartB*.7, -u*.5);
+    g.lineTo(cote*ecartB*1.05, u*.25 + balance*.25);
+    g.lineWidth = u*.85;
+    g.strokeStyle = opts.manche || opts.maillot;
+    g.stroke();
+    g.restore();
+  });
+
+  // ---------- CORPS / MAILLOT ----------
+  g.beginPath();
+  // torse : épaules larges, taille plus fine
+  g.moveTo(-u*1.55, -u*1.1);
+  g.quadraticCurveTo(-u*1.85, u*.2, -u*1.25, u*1.25);
+  g.lineTo( u*1.25, u*1.25);
+  g.quadraticCurveTo( u*1.85, u*.2,  u*1.55, -u*1.1);
+  g.quadraticCurveTo(0, -u*1.7, -u*1.55, -u*1.1);
+  g.closePath();
+  g.fillStyle = opts.maillot;
+  g.fill();
+
+  // bandes verticales (Argentine)
+  if(opts.bandes){
+    g.save();
+    g.clip();
+    g.fillStyle = '#FFFFFF';
+    g.fillRect(-u*1.15, -u*2, u*.62, u*4);
+    g.fillRect( u*.5,  -u*2, u*.62, u*4);
+    g.restore();
+  }
+  // liseré (France : petit col + bande rouge)
+  if(opts.liseré){
+    g.save();
+    g.clip();
+    g.fillStyle = opts.liseré;
+    g.fillRect(-u*2, u*1.0, u*4, u*.35);
+    g.restore();
+  }
+  g.lineWidth = trait;
+  g.strokeStyle = ENCRE;
+  g.stroke();
+
+  // numéro dans le dos
+  if(opts.numero){
+    g.fillStyle = opts.encreNum || '#FFFFFF';
+    g.font = `900 ${Math.max(7, u*1.5)}px "Arial Black", Arial, sans-serif`;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(opts.numero, 0, u*.15);
+  }
+
+  // ---------- COU ----------
+  g.beginPath();
+  g.moveTo(-u*.45, -u*1.15);
+  g.lineTo( u*.45, -u*1.15);
+  g.lineTo( u*.4,  -u*1.75);
+  g.lineTo(-u*.4,  -u*1.75);
+  g.closePath();
+  g.fillStyle = opts.peau;
+  g.fill();
+  g.lineWidth = Math.max(1, u*.3);
+  g.stroke();
+
+  // ---------- TÊTE ----------
+  const hr = u*1.35;
+  const hy = -u*2.6;
+  g.beginPath();
+  g.arc(0, hy, hr, 0, Math.PI*2);
+  g.fillStyle = opts.peau;
+  g.fill();
+  g.lineWidth = trait;
+  g.strokeStyle = ENCRE;
+  g.stroke();
+
+  // cheveux : calotte qui couvre l'arrière du crâne
+  g.beginPath();
+  g.arc(0, hy, hr, Math.PI*0.08, Math.PI*0.92, false);
+  g.closePath();
+  g.fillStyle = opts.cheveux;
+  g.fill();
+  g.lineWidth = Math.max(1, u*.28);
+  g.stroke();
+  // mèche sur le front
+  g.beginPath();
+  g.arc(0, hy - hr*.15, hr*.9, Math.PI*1.08, Math.PI*1.92, false);
+  g.fillStyle = opts.cheveux;
+  g.fill();
+
+  // oreilles
+  [-1,1].forEach(c=>{
+    g.beginPath();
+    g.ellipse(c*hr*.95, hy, u*.28, u*.42, 0, 0, Math.PI*2);
+    g.fillStyle = opts.peau;
+    g.fill();
+    g.lineWidth = Math.max(.8, u*.22);
+    g.stroke();
+  });
+
+  // visage (vu du dessus/avant : deux yeux vers le bas de la tête)
+  g.fillStyle = ENCRE;
+  g.beginPath(); g.arc(-u*.45, hy + hr*.35, u*.22, 0, Math.PI*2); g.fill();
+  g.beginPath(); g.arc( u*.45, hy + hr*.35, u*.22, 0, Math.PI*2); g.fill();
+
+  g.restore();
+}
+
+// Dessine un joueur français avec son étiquette.
+// estActif = celui que tu contrôles -> flèche verte au-dessus
+function dessinerFrancais(j, i){
+  const g = ctx;
+  const estActif = (i === actif);
+  const estNomme = (i === LE_NOMME);
+  const saut = j.celebre > 0 ? Math.abs(Math.sin(j.celebre*.25)) * L(1.6) : 0;
+
+  g.save();
+  g.translate(0, -saut);
+
+  // cercle sous le joueur CONTRÔLÉ (pour bien le repérer)
+  if(estActif){
+    g.beginPath();
+    g.ellipse(X(j.x), Y(j.y) + L(2.8), L(R_JOUEUR*1.15), L(R_JOUEUR*.55), 0, 0, Math.PI*2);
+    g.strokeStyle = 'rgba(255,255,255,.9)';
+    g.lineWidth = Math.max(2, L(.55));
+    g.stroke();
+    g.fillStyle = 'rgba(255,255,255,.16)';
+    g.fill();
+  }
+
+  // halo doré quand il a le ballon
+  if(j.aLaBalle){
+    g.beginPath();
+    g.arc(X(j.x), Y(j.y), L(R_JOUEUR + 1.6 + Math.sin(jeu.temps*.15)*.4), 0, Math.PI*2);
+    g.strokeStyle = 'rgba(242,183,5,.9)';
+    g.lineWidth = Math.max(2, L(.7));
+    g.stroke();
+  }
+
+  dessinerJoueur(j, {
+    maillot:'#0B4FA8',
+    manche:'#093F86',
+    liseré:'#E03131',
+    short:'#FFFFFF',
+    crampons:'#E03131',
+    peau:'#E8B98C',
+    cheveux: estNomme ? '#2B1A0F' : (i===1 ? '#4A3222' : '#1A1208'),
+    dx:j.dirX, dy:j.dirY,
+    angDefaut: -Math.PI/2,
+    numero:j.num,
+    encreNum:'#FFFFFF',
+  });
+
+  // ÉTIQUETTE : le nom pour le n°10, sinon rien (sauf s'il est actif)
+  let txt = null;
+  if(estNomme) txt = NOM_JAD;
+  else if(estActif) txt = 'TOI';
+
+  if(txt){
+    const cx = X(j.x), cy = Y(j.y) - L(R_JOUEUR + 3.6);
+    g.font = `900 ${Math.max(9, L(2.5))}px "Arial Black", Arial, sans-serif`;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    const w = g.measureText(txt).width + L(2.4);
+    const h = Math.max(13, L(3.6));
+    const fond = estActif ? '#FFFFFF' : '#F2B705';
+    g.fillStyle = fond;
+    g.strokeStyle = '#0E1B2A';
+    g.lineWidth = Math.max(2, L(.55));
+    roundRect(g, cx - w/2, cy - h/2, w, h, L(.8));
+    g.fill(); g.stroke();
+    g.beginPath();
+    g.moveTo(cx - L(1.1), cy + h/2 - 1);
+    g.lineTo(cx + L(1.1), cy + h/2 - 1);
+    g.lineTo(cx, cy + h/2 + L(1.4));
+    g.closePath();
+    g.fillStyle = fond; g.fill(); g.stroke();
+    g.fillStyle = '#0E1B2A';
+    g.fillText(txt, cx, cy + 1);
+  }
+
+  g.restore();
+}
+
+function roundRect(g,x,y,w,h,r){
+  g.beginPath();
+  g.moveTo(x+r,y);
+  g.arcTo(x+w,y,x+w,y+h,r);
+  g.arcTo(x+w,y+h,x,y+h,r);
+  g.arcTo(x,y+h,x,y,r);
+  g.arcTo(x,y,x+w,y,r);
+  g.closePath();
+}
+
+// Le ballon roule : on accumule la rotation en fonction de la distance parcourue
+balle.rot = 0;
+
+function dessinerBalle(){
+  const g = ctx;
+  const r = L(R_BALLE);
+  const cx = X(balle.x), cy = Y(balle.y);
+
+  // ombre portée
+  g.beginPath();
+  g.ellipse(cx, cy + r*.85, r*.95, r*.5, 0, 0, Math.PI*2);
+  g.fillStyle = 'rgba(0,0,0,.32)';
+  g.fill();
+
+  g.save();
+  g.translate(cx, cy);
+  g.rotate(balle.rot);
+
+  // sphère blanche
+  g.beginPath();
+  g.arc(0, 0, r, 0, Math.PI*2);
+  g.fillStyle = '#FFFFFF';
+  g.fill();
+
+  // --- panneaux du ballon de Coupe du Monde ---
+  g.save();
+  g.beginPath(); g.arc(0,0,r,0,Math.PI*2); g.clip();
+
+  g.fillStyle = '#0E1B2A';
+  // pentagone central noir
+  g.beginPath();
+  for(let i=0;i<5;i++){
+    const a = -Math.PI/2 + i*Math.PI*2/5;
+    const px = Math.cos(a)*r*.40, py = Math.sin(a)*r*.40;
+    i ? g.lineTo(px,py) : g.moveTo(px,py);
+  }
+  g.closePath();
+  g.fill();
+
+  // 5 panneaux satellites (petits pentagones autour)
+  for(let i=0;i<5;i++){
+    const a = -Math.PI/2 + i*Math.PI*2/5 + Math.PI/5;
+    const dx = Math.cos(a)*r*.82, dy = Math.sin(a)*r*.82;
+    g.save();
+    g.translate(dx, dy);
+    g.rotate(a + Math.PI/2);
+    g.beginPath();
+    for(let k=0;k<5;k++){
+      const b = -Math.PI/2 + k*Math.PI*2/5;
+      const px = Math.cos(b)*r*.34, py = Math.sin(b)*r*.34;
+      k ? g.lineTo(px,py) : g.moveTo(px,py);
+    }
+    g.closePath();
+    g.fill();
+    g.restore();
+  }
+
+  // coutures : lignes qui relient les panneaux
+  g.strokeStyle = 'rgba(14,27,42,.45)';
+  g.lineWidth = Math.max(.8, r*.09);
+  for(let i=0;i<5;i++){
+    const a = -Math.PI/2 + i*Math.PI*2/5;
+    g.beginPath();
+    g.moveTo(Math.cos(a)*r*.40, Math.sin(a)*r*.40);
+    g.lineTo(Math.cos(a)*r*1.05, Math.sin(a)*r*1.05);
+    g.stroke();
+  }
+  g.restore();
+
+  // reflet brillant (ne tourne pas avec le ballon : on annule la rotation)
+  g.rotate(-balle.rot);
+  g.beginPath();
+  g.ellipse(-r*.3, -r*.35, r*.34, r*.24, -0.5, 0, Math.PI*2);
+  g.fillStyle = 'rgba(255,255,255,.75)';
+  g.fill();
+
+  // contour
+  g.beginPath();
+  g.arc(0, 0, r, 0, Math.PI*2);
+  g.lineWidth = Math.max(1.5, L(.45));
+  g.strokeStyle = '#0E1B2A';
+  g.stroke();
+
+  g.restore();
+}
+
+function dessinerParticules(){
+  const g = ctx;
+  particules.forEach(p=>{
+    g.globalAlpha = Math.max(0, p.vie);
+    g.fillStyle = p.couleur;
+    const s = L(.8) * p.vie + 1;
+    g.fillRect(X(p.x) - s/2, Y(p.y) - s/2, s, s);
+  });
+  g.globalAlpha = 1;
+}
+
+function dessiner(){
+  // le bouton s'adapte : PASSE si j'ai le ballon, sinon CHANGER
+  if(jeu.enCours){
+    const aLaBalle = france[actif] && france[actif].aLaBalle;
+    const voulu = aLaBalle ? 'PASSE' : 'CHANGER';
+    if(btnChanger.dataset.mode !== voulu){
+      btnChanger.dataset.mode = voulu;
+      btnChanger.innerHTML = voulu + '<span class="touche">TOUCHE C</span>';
+      btnChanger.style.background = aLaBalle ? '#22C55E' : '#F2B705';
+    }
+  }
+
+  ctx.clearRect(0,0,cvs.width,cvs.height);
+  dessinerTerrain();
+
+  // gardien argentin (en haut) — il regarde vers le bas
+  // ---- GARDIEN ARGENTIN (cage du haut) ----
+  dessinerGardien(gkAr, {
+    maillot:'#F2B705', manche:'#D99C04', short:'#1A1A1A', crampons:'#111',
+    peau:'#C98D5E', cheveux:'#1A1A1A',
+    angDefaut: Math.PI/2,
+    numero:'1', encreNum:'#0E1B2A',
+  });
+  // ---- GARDIEN FRANÇAIS (cage du bas) ----
+  dessinerGardien(gkFr, {
+    maillot:'#22C55E', manche:'#16A34A', short:'#111', crampons:'#111',
+    peau:'#E8B98C', cheveux:'#3B2417',
+    angDefaut: -Math.PI/2,
+    numero:'1', encreNum:'#0E1B2A',
+  });
+
+  // ---- LES 3 ARGENTINS ----
+  argentine.forEach(a=>{
+    dessinerJoueur(a, {
+      maillot:'#6EC6E8', bandes:true, manche:'#6EC6E8',
+      short:'#0E1B2A', crampons:'#FFFFFF',
+      peau:'#C98D5E', cheveux:'#1A1208',
+      dx:a.vx, dy:a.vy, angDefaut: Math.PI/2,
+      numero:a.num, encreNum:'#0E1B2A',
+    });
+  });
+
+  dessinerBalle();
+
+  // ---- LES 3 FRANÇAIS (le joueur contrôlé dessiné en dernier = au-dessus) ----
+  france.forEach((j,i)=>{ if(i !== actif) dessinerFrancais(j, i); });
+  dessinerFrancais(france[actif], actif);
+
+  dessinerParticules();
+}
+
+/* --- LE GARDIEN : il s'incline quand il plonge, et serre le ballon
+       contre lui quand il l'a attrapé --- */
+function dessinerGardien(gk, opts){
+  const g = ctx;
+  const enPlongeon = gk.plonge > 0;
+
+  g.save();
+  if(enPlongeon){
+    // il bascule sur le côté vers lequel il plonge
+    g.translate(X(gk.x), Y(gk.y));
+    g.rotate(gk.plongeDir * 0.85);
+    g.translate(-X(gk.x), -Y(gk.y));
+  }
+
+  // traînée du plongeon
+  if(enPlongeon){
+    g.beginPath();
+    g.ellipse(X(gk.x) - gk.plongeDir*L(2.5), Y(gk.y), L(4), L(2), 0, 0, Math.PI*2);
+    g.fillStyle = 'rgba(255,255,255,.20)';
+    g.fill();
+  }
+
+  dessinerJoueur(gk, Object.assign({dx:0, dy:0}, opts));
+  g.restore();
+
+  // GANTS : deux mains tendues devant lui (bien visibles)
+  const devant = gk.sens * L(3.2);
+  [-1,1].forEach(c=>{
+    g.beginPath();
+    g.arc(X(gk.x) + c*L(2.2), Y(gk.y) + devant, L(1.1), 0, Math.PI*2);
+    g.fillStyle = enPlongeon ? '#FFFFFF' : '#F2F2F2';
+    g.fill();
+    g.lineWidth = Math.max(1.5, L(.4));
+    g.strokeStyle = '#0E1B2A';
+    g.stroke();
+  });
+
+  // s'il tient le ballon : un halo vert autour de lui
+  if(gk.aLaBalle > 0){
+    g.beginPath();
+    g.arc(X(gk.x), Y(gk.y), L(R_JOUEUR + 2), 0, Math.PI*2);
+    g.strokeStyle = 'rgba(34,197,94,.9)';
+    g.lineWidth = Math.max(2, L(.7));
+    g.stroke();
+  }
+}
+
+/* =========================================================
+   6. BOUCLE
+   ========================================================= */
+let dernier = 0, accumulateur = 0;
+const PAS = 1000/60;
+
+function boucle(t){
+  if(!dernier) dernier = t;
+  let dt = Math.min(100, t - dernier);
+  dernier = t;
+
+  // le canvas a-t-il changé de taille ? (barre d'adresse mobile, rotation…)
+  const r = cvs.getBoundingClientRect();
+  if(Math.abs(r.width * DPR - cvs.width) > 2 || Math.abs(r.height * DPR - cvs.height) > 2){
+    redimensionner();
+  }
+
+  accumulateur += dt;
+  while(accumulateur >= PAS){
+    majJeu();
+    accumulateur -= PAS;
+  }
+  dessiner();
+  requestAnimationFrame(boucle);
+}
+
+/* =========================================================
+   7. VICTOIRE : LA COUPE DU MONDE
+   ========================================================= */
+const ecranTrophee = document.getElementById('trophee');
+const cvsConf = document.getElementById('confettis');
+const ctxConf = cvsConf.getContext('2d');
+let confettis = [], animConf = null;
+
+function gagner(){
+  document.querySelector('#trophee h1').textContent = `${NOM_JAD} CHAMPION DU MONDE !`;
+  document.getElementById('scoreFinal').textContent =
+    `FRANCE ${jeu.butsFr} — ${jeu.butsAr} ARGENTINE`;
+  ecranTrophee.classList.add('on');
+  // relance les animations de tracé
+  ecranTrophee.querySelectorAll('.remplir').forEach(el=>{
+    el.style.animation = 'none';
+    void el.offsetWidth;
+    el.style.animation = '';
+  });
+  lancerConfettis();
+}
+
+function lancerConfettis(){
+  cvsConf.style.width  = '100%';
+  cvsConf.style.height = '100%';
+  cvsConf.width  = Math.max(1, window.innerWidth);
+  cvsConf.height = Math.max(1, window.innerHeight);
+  const couleurs = ['#F2B705','#FFFFFF','#0B4FA8','#E03131','#FFE9A0'];
+  confettis = [];
+  for(let i=0;i<130;i++){
+    confettis.push({
+      x: Math.random()*cvsConf.width,
+      y: -20 - Math.random()*cvsConf.height*.6,
+      w: 5 + Math.random()*7,
+      h: 8 + Math.random()*10,
+      vy: 1.6 + Math.random()*2.6,
+      vx: (Math.random()-.5)*1.4,
+      rot: Math.random()*Math.PI,
+      vr: (Math.random()-.5)*.22,
+      c: couleurs[(Math.random()*couleurs.length)|0],
+    });
+  }
+  if(animConf) cancelAnimationFrame(animConf);
+  (function anim(){
+    ctxConf.clearRect(0,0,cvsConf.width,cvsConf.height);
+    confettis.forEach(c=>{
+      c.x += c.vx; c.y += c.vy; c.rot += c.vr;
+      if(c.y > cvsConf.height + 30){
+        c.y = -20; c.x = Math.random()*cvsConf.width;
+      }
+      ctxConf.save();
+      ctxConf.translate(c.x, c.y);
+      ctxConf.rotate(c.rot);
+      ctxConf.fillStyle = c.c;
+      ctxConf.fillRect(-c.w/2, -c.h/2, c.w, c.h);
+      ctxConf.restore();
+    });
+    animConf = requestAnimationFrame(anim);
+  })();
+}
+window.addEventListener('resize', ()=>{
+  cvsConf.width = window.innerWidth;
+  cvsConf.height = window.innerHeight;
+});
+
+/* =========================================================
+   8. DÉMARRAGE
+   ========================================================= */
+const ecranDepart = document.getElementById('depart');
+
+/* ====== BANDEROLE "TIRS AU BUT" ====== */
+const banderole = document.getElementById('banderole');
+function montrerBanderole(){
+  banderole.classList.add('on');
+  jeu.gele = 999999;                    // on gèle le jeu pendant la banderole
+  setTimeout(()=>{
+    banderole.classList.remove('on');
+    document.getElementById('panneauTAB').classList.add('on');
+    jeu.gele = 0;
+    tab.qui = 'fr';                     // la France commence
+    prepareTirAuBut();
+  }, 2600);
+}
+
+/* ====== PANNEAU DES TIRS AU BUT ====== */
+function majPanneauTAB(){
+  const fr = document.getElementById('tirsFr');
+  const ar = document.getElementById('tirsAr');
+  const rendu = liste => {
+    let h = '';
+    for(let i=0;i<Math.max(5, liste.length);i++){
+      const v = liste[i];
+      h += `<i class="${v==='but'?'but':(v==='rate'?'rate':'')}"></i>`;
+    }
+    return h;
+  };
+  fr.innerHTML = rendu(tab.fr);
+  ar.innerHTML = rendu(tab.ar);
+}
+
+/* ====== NOM PERSONNALISÉ ====== */
+const saisieNom = document.getElementById('saisieNom');
+saisieNom.value = (localStorage.getItem('nomJad') || '');
+function lireNom(){
+  let n = (saisieNom.value || '').trim().toUpperCase().slice(0,10);
+  // on n'accepte que des lettres, chiffres et espaces
+  n = n.replace(/[^A-Z0-9ÀÂÄÉÈÊËÎÏÔÖÙÛÜÇ \-]/g, '');
+  if(!n) n = 'JAD';
+  NOM_JAD = n;
+  try{ localStorage.setItem('nomJad', n); }catch(e){}
+  // met à jour le titre de l'accueil
+  document.getElementById('titreAccueil').innerHTML =
+    `${NOM_JAD}<br><em>ET LA COUPE DU MONDE</em>`;
+}
+saisieNom.addEventListener('input', lireNom);
+lireNom();
+
+/* ====== NOUVELLE PARTIE ====== */
+function nouvellePartie(){
+  lireNom();
+  jeu.butsFr = 0;
+  jeu.butsAr = 0;
+  jeu.gele = 0;
+  jeu.phase = 'match';
+  jeu.secondes = DUREE_MATCH;
+  jeu._tick = 0;
+  jeu.enCours = true;
+
+  tab.actif = false; tab.fini = false; tab.attente = false;
+  tab.fr = []; tab.ar = []; tab.tour = 0; tab.qui = 'fr';
+  document.getElementById('panneauTAB').classList.remove('on');
+  banderole.classList.remove('on');
+  document.getElementById('rejouerPerdu').classList.remove('on');
+
+  particules = [];
+  majScore();
+  majChrono();
+  engagement();
+
+  ecranTrophee.classList.remove('on');
+  if(animConf){ cancelAnimationFrame(animConf); animConf = null; }
+  ctxConf.clearRect(0,0,cvsConf.width,cvsConf.height);
+  ecranDepart.classList.add('off');
+  crier('COUP D\'ENVOI !', `ALLEZ ${NOM_JAD} !`, '#FFFFFF');
+}
+
+document.getElementById('jouer').addEventListener('click', nouvellePartie);
+document.getElementById('rejouer').addEventListener('click', nouvellePartie);
+document.getElementById('btnRejouerPerdu').addEventListener('click', nouvellePartie);
+
+// init : 5 étoiles à remplir
+const boiteEtoiles = document.getElementById('etoiles');
+for(let i=0;i<5;i++){
+  const e = document.createElement('div');
+  e.className = 'etoile';
+  boiteEtoiles.appendChild(e);
+}
+
+/* --- LA COUPE SUR L'ÉCRAN D'ACCUEIL ---
+   On clone le SVG du trophée. Il faut :
+   1) renommer les id des dégradés (sinon doublon dans la page)
+   2) désactiver les animations de "tracé" : ici la coupe est visible tout de suite */
+(function coupeAccueil(){
+  const src = document.getElementById('coupe');
+  const clone = src.cloneNode(true);
+  clone.removeAttribute('id');
+  // renommer les dégradés : gold -> gold2, etc.
+  const suffixe = '2';
+  clone.querySelectorAll('linearGradient, radialGradient').forEach(gr=>{
+    const ancien = gr.id;
+    gr.id = ancien + suffixe;
+    // mettre à jour toutes les références url(#ancien)
+    clone.querySelectorAll('*').forEach(el=>{
+      ['fill','stroke'].forEach(attr=>{
+        const v = el.getAttribute(attr);
+        if(v === `url(#${ancien})`) el.setAttribute(attr, `url(#${ancien}${suffixe})`);
+      });
+    });
+  });
+  // pas d'animation de tracé sur l'accueil : tout est visible
+  clone.querySelectorAll('.remplir, .trace').forEach(el=>{
+    el.classList.remove('remplir','trace');
+    el.style.opacity = '1';
+    el.style.animation = 'none';
+    el.style.strokeDashoffset = '0';
+  });
+  document.getElementById('coupeAccueil').appendChild(clone);
+})();
+
+/* --- CONFETTIS DE L'ÉCRAN D'ACCUEIL --- */
+(function confettisAccueil(){
+  const c = document.getElementById('confDepart');
+  const g = c.getContext('2d');
+  const couleurs = ['#F2B705','#FFFFFF','#FFE9A0','#E03131','#7EC8F5','#FFD34D'];
+  let bouts = [];
+
+  function creer(){
+    bouts = [];
+    const n = Math.round(c.width * c.height / 9000);
+    for(let i=0;i<Math.min(170, Math.max(60,n));i++){
+      bouts.push({
+        x: Math.random()*c.width,
+        y: Math.random()*c.height,
+        w: 5 + Math.random()*7,
+        h: 8 + Math.random()*10,
+        vy: .7 + Math.random()*1.6,
+        vx: (Math.random()-.5)*.8,
+        rot: Math.random()*Math.PI*2,
+        vr: (Math.random()-.5)*.10,
+        c: couleurs[(Math.random()*couleurs.length)|0],
+      });
+    }
+  }
+
+  (function anim(){
+    const depart = document.getElementById('depart');
+    if(!depart.classList.contains('off')){
+      // le canvas fait-il la bonne taille ? (sinon on le corrige)
+      const r = c.getBoundingClientRect();
+      const w = Math.max(1, Math.round(r.width));
+      const h = Math.max(1, Math.round(r.height));
+      if(c.width !== w || c.height !== h){
+        c.width = w; c.height = h;
+        creer();
+      }
+      g.clearRect(0,0,c.width,c.height);
+      bouts.forEach(b=>{
+        b.x += b.vx; b.y += b.vy; b.rot += b.vr;
+        if(b.y > c.height + 20){ b.y = -20; b.x = Math.random()*c.width; }
+        g.save();
+        g.translate(b.x, b.y);
+        g.rotate(b.rot);
+        g.fillStyle = b.c;
+        g.fillRect(-b.w/2, -b.h/2, b.w, b.h);
+        g.restore();
+      });
+    }
+    requestAnimationFrame(anim);
+  })();
+})();
+
+redimensionner();
+majScore();
+requestAnimationFrame(boucle);
+
+// Crochet de test (utile pour vérifier le rendu, sans effet sur le jeu)
+window.__jad = {
+  etat: ()=>({
+    phase:jeu.phase, butsFr:jeu.butsFr, butsAr:jeu.butsAr, enCours:jeu.enCours,
+    secondes:Math.ceil(jeu.secondes), actif, nom:NOM_JAD,
+    france:france.map(j=>({x:+j.x.toFixed(1),y:+j.y.toFixed(1),n:j.num,b:j.aLaBalle,g:j.garde||0})),
+    argentine:argentine.map(j=>({x:+j.x.toFixed(1),y:+j.y.toFixed(1),n:j.num,b:j.aLaBalle,g:j.garde||0})),
+    nbPasses: NB_PASSES,
+    gkAr:{x:+gkAr.x.toFixed(1),y:+gkAr.y.toFixed(1),plonge:gkAr.plonge,tient:gkAr.aLaBalle},
+    gkFr:{x:+gkFr.x.toFixed(1),y:+gkFr.y.toFixed(1),plonge:gkFr.plonge,tient:gkFr.aLaBalle},
+    balle:{x:+balle.x.toFixed(1),y:+balle.y.toFixed(1),tenu:balle.tenuPar},
+    tab:{fr:tab.fr.slice(), ar:tab.ar.slice(), qui:tab.qui, actif:tab.actif},
+  }),
+  forcerVictoire: ()=>{ jeu.butsFr = 5; jeu.enCours = false; majScore(); gagner(); },
+  // force l'égalité et la fin du temps -> déclenche les TIRS AU BUT
+  forcerTAB: ()=>{ jeu.butsFr = 1; jeu.butsAr = 1; majScore(); jeu.secondes = 1; jeu._tick = 59; },
+  // fait plonger le gardien adverse : on envoie le ballon en lucarne
+  testPlongeon: ()=>{
+    balle.tenuPar = null;
+    france.forEach(j=>j.aLaBalle=false);
+    balle.x = 50; balle.y = 40;
+    balle.vx = 1.3; balle.vy = -2.6;
+    balle.gelCol = 0;
+  },
+  // tire vers une cible x donnée depuis le point de penalty
+  tirTest: (cibleX)=>{
+    jeu.gele = 0;
+    balle.tenuPar = null;
+    france.forEach(j=>j.aLaBalle=false);
+    argentine.forEach(j=>j.aLaBalle=false);
+    balle.x = 50; balle.y = 34;
+    const dx = cibleX - 50, dy = -33;
+    const n = Math.hypot(dx,dy);
+    balle.vx = dx/n * 2.7;
+    balle.vy = dy/n * 2.7;
+    balle.gelCol = 0;
+  },
+  // met tous les joueurs de champ loin du ballon : on isole le duel avec le gardien
+  isoler: ()=>{
+    france.forEach((j,i)=>{ j.x = 10 + i*4; j.y = 150; j.vx=j.vy=0; j.aLaBalle=false; });
+    argentine.forEach((j,i)=>{ j.x = 90 - i*4; j.y = 150; j.vx=j.vy=0; j.aLaBalle=false; });
+  },
+  resetTir: ()=>{
+    jeu.gele = 0;
+    jeu.enCours = true;
+    jeu.butsFr = 0; jeu.butsAr = 0;    // sinon on gagne la partie au 5e but !
+    majScore();
+    balle.x = 50; balle.y = 80; balle.vx = balle.vy = 0; balle.tenuPar = null;
+    balle.gelCol = 0;
+    gkAr.x = 50; gkAr.y = gkAr.yLigne; gkAr.plonge = 0; gkAr.aLaBalle = 0;
+    gkAr.cooldown = 0; gkAr.reflexe = 0;
+  },
+  placer: (jx,jy,bx,by)=>{
+    france[actif].x=jx; france[actif].y=jy;
+    balle.x=bx; balle.y=by; balle.vx=balle.vy=0; balle.tenuPar=null;
+    france.forEach(j=>j.aLaBalle=false);
+  },
+  changer: ()=>changerJoueur(),
+};
+
+})();
+</script>
+</body>
+</html>
